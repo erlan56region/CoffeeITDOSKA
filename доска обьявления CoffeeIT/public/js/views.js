@@ -138,7 +138,7 @@
     const tree = getCategoryTree(meta);
     return `
     <aside class="sidebar">
-      <div class="card card-pad">
+      <div class="card card-pad sidebar-cats-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
           <div class="card-title" style="margin:0">Категории</div>
           <button type="button" class="btn btn-ghost btn-sm" data-open-catalog style="height:28px;padding:0 8px;font-size:12px">Все разделы ⊞</button>
@@ -196,22 +196,24 @@
         </div>
         ${activeCity ? `<a class="btn btn-sm" href="/" data-link>Показать всю Россию</a>` : ''}
       </div>
-      <div class="rf-map-stage">
-        <svg class="rf-map-svg" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true">
-          <path fill="currentColor" d="M60,150 L135,92 L225,85 L310,115 L415,96 L530,78 L660,88 L790,74 L915,112 L955,195 L910,315 L840,340 L760,295 L645,288 L515,295 L395,298 L285,310 L175,342 L120,295 L88,225 Z"/>
-          <g stroke="currentColor" stroke-dasharray="4 6" stroke-width="1.2" opacity=".45" fill="none">
-            <path d="M220,193 Q285,205 350,210 T480,214 T640,252 T900,326"/>
-            <path d="M180,118 L220,193 L180,310"/>
-          </g>
-        </svg>
-        ${RF_MAP_CITIES.map((p) => {
-          const cnt = counts[p.city] || 0;
-          const isAct = activeCity.toLowerCase() === p.city.toLowerCase();
-          return `<button type="button" class="rf-pin ${isAct ? 'active' : ''}" data-map-city="${esc(p.city)}" style="left:${p.x}%;top:${p.y}%">
-            <span>${esc(p.city)}</span>
-            ${cnt ? `<span class="rf-pin-count">${cnt}</span>` : ''}
-          </button>`;
-        }).join('')}
+      <div class="rf-map-scroll">
+        <div class="rf-map-stage">
+          <svg class="rf-map-svg" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true">
+            <path fill="currentColor" d="M60,150 L135,92 L225,85 L310,115 L415,96 L530,78 L660,88 L790,74 L915,112 L955,195 L910,315 L840,340 L760,295 L645,288 L515,295 L395,298 L285,310 L175,342 L120,295 L88,225 Z"/>
+            <g stroke="currentColor" stroke-dasharray="4 6" stroke-width="1.2" opacity=".45" fill="none">
+              <path d="M220,193 Q285,205 350,210 T480,214 T640,252 T900,326"/>
+              <path d="M180,118 L220,193 L180,310"/>
+            </g>
+          </svg>
+          ${RF_MAP_CITIES.map((p) => {
+            const cnt = counts[p.city] || 0;
+            const isAct = activeCity.toLowerCase() === p.city.toLowerCase();
+            return `<button type="button" class="rf-pin ${isAct ? 'active' : ''}" data-map-city="${esc(p.city)}" style="left:${p.x}%;top:${p.y}%">
+              <span>${esc(p.city)}</span>
+              ${cnt ? `<span class="rf-pin-count">${cnt}</span>` : ''}
+            </button>`;
+          }).join('')}
+        </div>
       </div>
     </div>`;
   }
@@ -337,16 +339,16 @@
 
           ${state.viewMode === 'map' ? rfMapSection(state) : ''}
 
-          <form class="card card-pad filter-collapsible ${(f.city || f.min || f.max || f.deal || state.filtersOpen) ? '' : 'is-collapsed'}" id="filter-form" style="margin-bottom:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-            <div class="field" style="flex:1;min-width:150px">${label('Город РФ', 'filter-city')}
+          <form class="card card-pad filter-collapsible filter-form-bar ${(f.city || f.min || f.max || f.deal || state.filtersOpen) ? '' : 'is-collapsed'}" id="filter-form">
+            <div class="field filter-field-city">${label('Город РФ', 'filter-city')}
               <select class="select" name="city" id="filter-city">
                 <option value="">Вся Россия</option>
                 ${meta.cities.map(c => `<option ${f.city === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
               </select>
             </div>
-            <div class="field" style="width:120px">${label('Цена от, ₽', 'filter-min')}<input class="input" name="min" id="filter-min" type="number" min="0" value="${esc(f.min || '')}" placeholder="0"/></div>
-            <div class="field" style="width:120px">${label('Цена до, ₽', 'filter-max')}<input class="input" name="max" id="filter-max" type="number" min="0" value="${esc(f.max || '')}" placeholder="∞"/></div>
-            <div class="field" style="min-width:150px">${label('Получение', 'filter-deal')}
+            <div class="field filter-field-price">${label('Цена от, ₽', 'filter-min')}<input class="input" name="min" id="filter-min" type="number" min="0" value="${esc(f.min || '')}" placeholder="0"/></div>
+            <div class="field filter-field-price">${label('Цена до, ₽', 'filter-max')}<input class="input" name="max" id="filter-max" type="number" min="0" value="${esc(f.max || '')}" placeholder="∞"/></div>
+            <div class="field filter-field-deal">${label('Получение', 'filter-deal')}
               <select class="select" name="deal" id="filter-deal">
                 <option value="">Любое</option>
                 <option value="meeting" ${f.deal === 'meeting' ? 'selected' : ''}>Личная встреча</option>
@@ -354,8 +356,8 @@
                 <option value="transfer" ${f.deal === 'transfer' ? 'selected' : ''}>Перевозка</option>
               </select>
             </div>
-            <button class="btn btn-primary" type="submit">Показать</button>
-            ${(f.city || f.min || f.max || f.deal || f.category || f.sub) ? '<a class="btn btn-ghost" href="/" data-link>Сбросить</a>' : ''}
+            <button class="btn btn-primary filter-submit-btn" type="submit">Показать</button>
+            ${(f.city || f.min || f.max || f.deal || f.category || f.sub) ? '<a class="btn btn-ghost filter-reset-btn" href="/" data-link>Сбросить</a>' : ''}
           </form>
 
           ${state.loading ? skeletonGrid() : (items.length ? `
@@ -395,8 +397,8 @@
         : '<span class="pill red">Снято с публикации</span>';
     return `
     <div class="container">
-      <div class="muted small" style="margin-bottom:14px">
-        <a href="/" data-link>Главная</a> / <a href="/?category=${encodeURIComponent(ad.category)}" data-link>${esc(ad.category)}</a>${ad.subcategory ? ` / <a href="/?category=${encodeURIComponent(ad.category)}&sub=${encodeURIComponent(ad.subcategory)}" data-link>${esc(ad.subcategory)}</a>` : ''} / ${esc(ad.title)}
+      <div class="muted small ad-breadcrumbs">
+        <a href="/" data-link>Главная</a> / <a href="/?category=${encodeURIComponent(ad.category)}" data-link>${esc(ad.category)}</a>${ad.subcategory ? ` / <a href="/?category=${encodeURIComponent(ad.category)}&sub=${encodeURIComponent(ad.subcategory)}" data-link>${esc(ad.subcategory)}</a>` : ''} / <span>${esc(ad.title)}</span>
       </div>
       <div class="ad-page">
         <div>
@@ -466,13 +468,13 @@
                 ${ad.status === 'active' && (ad.safeDeal || (ad.deals && ad.deals.delivery)) && ad.price > 0 ? `
                   <button type="button" class="btn" data-safe-buy="${esc(ad.id)}" style="border-color:rgba(22,163,74,.38);color:#15803d;font-weight:700">Купить с доставкой</button>
                 ` : ''}
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <div class="ad-btn-pair">
                   ${ad.status === 'active' && ad.allowOffer !== false && ad.price > 0
                     ? `<button type="button" class="btn" data-offer-price="${esc(ad.id)}">Предложить цену</button>`
                     : `<a class="btn" href="/user/${esc(owner.id)}" data-link>Профиль</a>`}
                   <button class="btn" data-show-phone="${esc(owner.phone || '')}">Телефон</button>
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <div class="ad-btn-pair">
                   <button class="btn" data-fav="${esc(ad.id)}">${icons.heart} ${ad.favorite ? 'В избранном' : 'В избранное'}</button>
                   <button type="button" class="btn" data-share-ad="${esc(ad.id)}" data-share-title="${esc(ad.title)}" data-share-price="${esc(ad.price)}">Поделиться</button>
                 </div>
@@ -582,9 +584,9 @@
           <div class="field">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <label for="f-description">Описание</label>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="btn btn-sm btn-ai-soft" id="ai-gen-desc" style="height:28px;font-size:12px;padding:0 10px"><span class="ai-spark">✦</span> Сгенерировать описание</button>
-                <button type="button" class="btn btn-sm" id="ai-est-price" style="height:28px;font-size:12px;padding:0 10px">📊 Оценить рыночную цену</button>
+              <div class="ai-desc-tools">
+                <button type="button" class="btn btn-sm btn-ai-soft" id="ai-gen-desc"><span class="ai-spark">✦</span> Сгенерировать описание</button>
+                <button type="button" class="btn btn-sm" id="ai-est-price">📊 Оценить рыночную цену</button>
               </div>
             </div>
             <textarea class="textarea" id="f-description" name="description" maxlength="5000" placeholder="Состояние, комплектация, чек/гарантия, возможность торга и отправки по РФ...">${esc(v.description || '')}</textarea>
@@ -600,7 +602,7 @@
               <span><b>Личная встреча</b><br/><span class="small muted">Осмотр и расчёт при встрече (наличными или переводом СБП).</span></span></label>
             <label class="check ${deals.delivery ? 'checked' : ''}"><input type="checkbox" name="d-delivery" ${deals.delivery ? 'checked' : ''}/>
               <span><b>Доставка по России</b><br/><span class="small muted">СДЭК, Яндекс Доставка, Почта России, 5Post, Boxberry.</span></span></label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;padding:4px 4px 6px 32px">
+            <div class="deliv-chips-indent">
               ${Object.entries(RF_DELIVERY_LABELS).map(([k, lbl]) => `
                 <label class="chip" style="cursor:pointer;height:30px;font-size:12px">
                   <input type="checkbox" name="deliv-svc" value="${k}" ${delivSet.has(k) ? 'checked' : ''} style="accent-color:var(--primary)"/>
@@ -678,8 +680,8 @@
     const cur = state.chat;
     return `
     <div class="container">
-      <div class="page-head"><div class="page-title">Сообщения</div></div>
-      <div class="chat-wrap">
+      <div class="page-head ${cur ? 'chat-page-head-open' : ''}"><div class="page-title">Сообщения</div></div>
+      <div class="chat-wrap ${cur ? 'has-open-chat' : 'no-open-chat'}">
         <div class="chat-list">
           ${items.length ? items.map(c => `
             <a class="chat-item ${cur && cur.chat.id === c.id ? 'active' : ''}" href="/chats/${esc(c.id)}" data-link>
@@ -704,9 +706,10 @@
     const ad = chat.chat.ad;
     return `
       <div class="chat-head">
-        ${ad && ad.photos[0] ? `<img src="${esc(ad.photos[0])}" style="width:44px;height:44px;border-radius:10px;object-fit:cover" alt=""/>` : ''}
+        <a class="icon-btn chat-back-btn" href="/chats" data-link aria-label="Все чаты" title="Все чаты">←</a>
+        ${ad && ad.photos[0] ? `<img src="${esc(ad.photos[0])}" style="width:44px;height:44px;border-radius:10px;object-fit:cover;flex-shrink:0" alt=""/>` : ''}
         <div style="min-width:0;flex:1">
-          <div style="font-weight:700">${esc(chat.peer ? chat.peer.name : '')}</div>
+          <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(chat.peer ? chat.peer.name : '')}</div>
           <a class="small muted" href="/ad/${esc(chat.chat.adId)}" data-link style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block">${esc(ad ? ad.title + ' · ' + price(ad.price) : '')}</a>
         </div>
         <button class="btn btn-sm" data-make-deal="${esc(chat.chat.id)}">Договориться</button>

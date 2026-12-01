@@ -974,6 +974,7 @@ window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в де
         (OUT_DIR / (route + '.html')).write_text(body, encoding='utf-8')
 
     (OUT_DIR / '404.html').write_text(fallback, encoding='utf-8')
+    subprocess.run(['node', str(ROOT / 'verify_mobile.js')], check=True)
     print(f'Собрано: {OUT} ({OUT.stat().st_size / 1024:.0f} КБ) + photos in pages/seed/')
 
 

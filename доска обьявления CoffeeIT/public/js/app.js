@@ -1203,7 +1203,7 @@
       body: `
         <form id="promo-pay-form" style="display:flex;flex-direction:column;gap:12px;font-size:14px">
           ${curTier !== 'pro' ? `
-            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px" id="modal-tier-switch">
+            <div class="modal-tier-switch" id="modal-tier-switch">
               ${['start', 'turbo', 'vip'].map(k => {
                 const t = PROMO_TIERS[k];
                 return `<button type="button" class="tariff-card ${curTier === k ? 'active' : ''}" data-m-tier="${k}" style="padding:10px">
