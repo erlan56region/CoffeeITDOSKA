@@ -60,28 +60,19 @@ function seed(force = false) {
     ratingSum: 48, ratingCount: 10,
   });
   const igor = mkUser('Игорь', '+79990000002', 'Москва', 'demo1234', {
-    about: 'Официальный самозанятый (НПД, чек 54-ФЗ). Проверенная электроника с гарантией и перевозки по Москве и МО.',
+    about: 'Официальный самозанятый (НПД, чек 54-ФЗ). Проверенная электроника и перевозки по Москве и МО.',
     ratingSum: 49, ratingCount: 10,
-    isPro: true,
     sellerType: 'self_employed',
     inn: '500100732259',
     innVerified: true,
-    shopName: 'ТехноМастер & Логистика МСК',
-    shopHours: 'Ежедневно 09:00–22:00',
   });
   const maria = mkUser('Мария', '+79990000003', 'Санкт-Петербург', 'demo1234', {
     about: 'Мебель и декор с бережной упаковкой. Помогу с погрузкой и отправкой по России.',
     ratingSum: 19, ratingCount: 4,
   });
   const pavel = mkUser('Павел', '+79990000004', 'Казань', 'demo1234', {
-    about: 'Проверенные авто и музыкальные инструменты. Официальная проверка по базам ГИБДД / ФНП.',
+    about: 'Автомобили с историей и музыкальные инструменты. Честный осмотр перед покупкой.',
     ratingSum: 15, ratingCount: 3,
-    isPro: true,
-    sellerType: 'company',
-    inn: '1655018018',
-    innVerified: true,
-    shopName: 'АвтоПрофи Казань',
-    shopHours: 'Пн–Сб 10:00–20:00',
   });
 
   const ads = [
@@ -160,9 +151,7 @@ function seed(force = false) {
   ];
 
   const mkAd = (a) => {
-    let promoTier = a.promoTier || '';
-    if (!promoTier && a.title.startsWith('PlayStation 5')) promoTier = 'vip';
-    if (!promoTier && a.title.startsWith('iPhone 13')) promoTier = 'turbo';
+    const promoTier = a.promoTier || '';
     const ad = {
       id: id('a_'),
       ownerId: a.owner.id,
