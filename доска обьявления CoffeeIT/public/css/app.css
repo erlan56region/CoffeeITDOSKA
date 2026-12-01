@@ -1552,6 +1552,152 @@ html[data-theme="dark"] .hero{
   }
 }
 
+/* ---------------- Комплексная адаптация под мобильные телефоны (320px–640px) ---------------- */
+.filter-form-bar{
+  margin-bottom:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;
+}
+.filter-field-city{flex:1;min-width:150px}
+.filter-field-price{width:120px}
+.filter-field-deal{min-width:150px}
+.ad-breadcrumbs{margin-bottom:14px;overflow-wrap:anywhere;line-height:1.45}
+.ad-btn-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ai-desc-tools{display:flex;gap:6px;flex-wrap:wrap}
+.ai-desc-tools .btn{height:30px;font-size:12px;padding:0 10px}
+.deliv-chips-indent{display:flex;gap:8px;flex-wrap:wrap;padding:4px 4px 6px 32px}
+.modal-tier-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chat-back-btn{display:none}
+.rf-map-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:16px}
+
+/* Корректный порядок слоёв (z-index), чтобы нижний таб-бар не перекрывал шторки модалок */
+.mobile-tabbar{z-index:80}
+.ai-fab{z-index:82}
+.cookie-bar{z-index:84}
+.modal-backdrop{z-index:110}
+.ai-backdrop{z-index:115}
+.toasts{z-index:130}
+
+/* Контраст кнопки "+" в мобильном таб-баре для монохромного и неонового режимов */
+html[data-design="mono"][data-theme="dark"] .tab-post .tab-plus,
+html[data-design="neon"] .tab-post .tab-plus{
+  color:#0a0a0a !important;
+  background:var(--primary) !important;
+}
+
+@media (max-width:640px){
+  /* 1. Шапка: верхний ряд всегда помещается в одну строку без лишнего переноса */
+  .header-inner{gap:6px;padding-top:7px;padding-bottom:7px}
+  .logo{gap:7px}
+  .logo .coin{width:34px;height:34px;font-size:17px}
+  .logo-text{font-size:16.5px}
+  .header [data-stories-dev]{display:none !important}
+  .btn-catalog-head{
+    width:38px;min-width:38px;height:38px;min-height:38px !important;padding:0;
+  }
+  .header .icon-btn,
+  .header .btn-sm,
+  .header #user-slot .btn{
+    height:38px;min-height:38px !important;
+  }
+  .header .icon-btn{width:38px;min-width:38px}
+  .header #user-slot .btn{padding:0 10px;font-size:13px}
+  .header-actions{gap:4px}
+
+  /* 2. Полоса подкатегорий: удобная горизонтальная прокрутка в 1 ряд вместо 5–6 строк */
+  .subcat-bar{
+    flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;
+    scrollbar-width:none;padding-bottom:4px;margin-bottom:14px;
+  }
+  .subcat-bar::-webkit-scrollbar{display:none}
+  .subcat-chip{flex-shrink:0;white-space:nowrap}
+
+  /* 3. Скрываем дублирующий длинный список из 14 категорий внизу страницы на телефоне */
+  .sidebar-cats-card{display:none}
+
+  /* 4. Карта городов РФ: плавная горизонтальная прокрутка без обрезки Санкт-Петербурга и Владивостока */
+  .rf-map-wrap{padding:12px}
+  .rf-map-stage{min-width:620px;height:260px}
+
+  /* 5. Шапка выдачи и фильтры: ровная 2-колоночная сетка на телефоне */
+  .page-head{gap:10px;margin-bottom:14px}
+  .page-head .chips{width:100%;gap:6px;align-items:center}
+  #sort-select{
+    flex:1;min-width:128px;max-width:100%;
+    height:36px !important;font-size:13.5px !important;padding:0 10px;
+  }
+  .mobile-filter-btn{height:36px}
+  .filter-form-bar{
+    display:grid !important;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+  }
+  .filter-field-city,
+  .filter-field-deal,
+  .filter-submit-btn,
+  .filter-reset-btn{
+    grid-column:1 / -1;width:100%;min-width:0;
+  }
+  .filter-field-price{width:100%;min-width:0}
+
+  /* 6. Аккуратная 2-колоночная сетка карточек на телефонах (360px / 375px / 390px / 412px) */
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .ad-body{padding:10px;gap:4px}
+  .ad-price{font-size:16.5px !important}
+  .ad-name{font-size:13px;line-height:1.3}
+  .ad-meta{font-size:11px;flex-wrap:wrap;gap:4px}
+
+  /* 7. Кнопки с длинным текстом аккуратно переносятся, не вылезая за экран */
+  .modal .btn,
+  .form .btn,
+  .ad-page .btn,
+  .cab-pane .btn,
+  .hero-actions .btn{
+    white-space:normal;height:auto;min-height:42px;
+    padding-top:8px;padding-bottom:8px;line-height:1.25;text-align:center;
+  }
+  .hero-actions{flex-direction:column;align-items:stretch;gap:8px}
+  .hero-actions .btn{width:100%}
+  .ad-details h1{font-size:20px;line-height:1.25}
+  .price-big{font-size:26px}
+  .ad-btn-pair .btn{padding-left:10px;padding-right:10px;font-size:13.5px}
+  .deliv-chips-indent{padding-left:0}
+  .ai-desc-tools{width:100%}
+  .ai-desc-tools .btn{flex:1;min-height:36px !important;font-size:12px}
+  #ad-form > .actions{flex-direction:column}
+  #ad-form > .actions .btn{width:100%}
+  .sbp-qr-box{flex-wrap:wrap}
+
+  /* 8. Чаты на телефоне в формате нативного мессенджера с кнопкой «← Все чаты» */
+  .chat-wrap.no-open-chat .chat-panel{display:none}
+  .chat-wrap.no-open-chat .chat-list{max-height:none}
+  .chat-wrap.has-open-chat .chat-list,
+  .chat-page-head-open{display:none}
+  .chat-back-btn{
+    display:inline-flex;width:36px;min-width:36px;height:36px;min-height:36px !important;
+    font-size:18px;font-weight:700;border:1px solid var(--border);background:var(--bg2);flex-shrink:0;
+  }
+  .chat-head{padding:10px 12px;gap:8px}
+  .chat-panel{
+    height:calc(100dvh - 156px - env(safe-area-inset-bottom, 0px));
+    min-height:340px;
+  }
+  .msg{max-width:86%}
+
+  /* 9. Запас снизу футера, чтобы плашка версии справа внизу никогда не перекрывалась таб-баром и AI-кнопкой */
+  .footer{
+    padding-bottom:calc(142px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width:400px){
+  .modal-tier-switch{grid-template-columns:1fr}
+  .ad-btn-pair{grid-template-columns:1fr}
+}
+
+@media (max-width:335px){
+  .grid{grid-template-columns:1fr}
+  .header .btn-ai-head{display:none}
+}
+
 
 
 

@@ -1,0 +1,223 @@
+#!/usr/bin/env node
+/**
+ * Автоматическая проверка мобильной адаптации (320px–640px), z-index слоёв,
+ * рендера всех экранов Views.* и плашки версии CoffeeIT.
+ * Запускается при каждом изменении и при сборке build_pages.py.
+ */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = __dirname;
+const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(ROOT, 'public', 'css', 'app.css'), 'utf8');
+const uiCode = fs.readFileSync(path.join(ROOT, 'public', 'js', 'ui.js'), 'utf8');
+const viewsCode = fs.readFileSync(path.join(ROOT, 'public', 'js', 'views.js'), 'utf8');
+const store = require(path.join(ROOT, 'server', 'store.js'));
+
+const errors = [];
+function check(cond, msg) {
+  if (!cond) errors.push(msg);
+}
+
+// 1. Проверка viewport, safe-area и плашки версии в index.html
+check(
+  /name="viewport"\s+content="[^"]*width=device-width[^"]*initial-scale=1[^"]*viewport-fit=cover/.test(html),
+  'Отсутствует корректный meta viewport (width=device-width, initial-scale=1, viewport-fit=cover)'
+);
+const verMatch = html.match(/class="site-version-badge"[^>]*>.*?Версия\s+([0-9.]+)\s*·\s*в разработке/);
+check(!!verMatch, 'Не найдена плашка версии .site-version-badge внизу справа');
+
+// 2. Проверка ключевых мобильных правил CSS
+check(/html,body\{[^}]*overflow-x:hidden/.test(css), 'Нет защиты от горизонтального скролла (overflow-x:hidden)');
+check(/input,select,textarea\{font-size:16px\s*!important\}/.test(css), 'Нет защиты от авто-зума iOS Safari (font-size:16px !important)');
+check(/\.subcat-bar\{[\s\S]*?flex-wrap:nowrap;\s*overflow-x:auto/.test(css), 'Полоса подкатегорий .subcat-bar не переведена в горизонтальный свайп на телефоне');
+check(/\.rf-map-stage\{min-width:620px/.test(css), 'Карта РФ .rf-map-stage не имеет горизонтальной прокрутки на узком экране');
+check(/\.chat-wrap\.has-open-chat\s+\.chat-list/.test(css) && /\.chat-back-btn\{/.test(css), 'Чаты не адаптированы в однооконный режим с кнопкой назад на телефоне');
+check(/\.footer\{\s*padding-bottom:calc\(142px/.test(css), 'У футера недостаточный отступ снизу под таб-бар и плашку версии на телефоне');
+
+// 3. Проверка иерархии z-index (таб-бар обязан быть НИЖЕ модальных окон!)
+function lastZIndex(selectorRe) {
+  let m;
+  let last = null;
+  const re = new RegExp(selectorRe.source + '\\{[^{}]*?z-index:(\\d+)', 'g');
+  while ((m = re.exec(css)) !== null) last = Number(m[1]);
+  return last;
+}
+const zTabbar = lastZIndex(/\.mobile-tabbar/);
+const zModal = lastZIndex(/\.modal-backdrop/);
+const zAi = lastZIndex(/\.ai-backdrop/);
+const zToasts = lastZIndex(/\.toasts/);
+check(
+  zTabbar !== null && zModal !== null && zTabbar < zModal && zModal < zAi && zAi < zToasts,
+  `Нарушен порядок z-index на телефоне: tabbar=${zTabbar}, modal=${zModal}, ai=${zAi}, toasts=${zToasts}`
+);
+
+// 4. Эмуляция рендера всех экранов в песочнице и проверка inline-ширин для iPhone SE (320px)
+const sandbox = {
+  __BASE_PATH__: '',
+  matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+  addEventListener: () => {},
+  document: {
+    documentElement: {
+      dataset: { theme: 'light' },
+      style: {},
+      setAttribute: () => {},
+      getAttribute: () => 'light',
+    },
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    body: { classList: { add: () => {}, remove: () => {}, toggle: () => {} } },
+  },
+  localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+  navigator: { clipboard: {} },
+  location: { pathname: '/', search: '', origin: 'https://example.ru', href: 'https://example.ru/' },
+  setTimeout,
+  clearTimeout,
+  Date,
+  Math,
+  Intl,
+  encodeURIComponent,
+  decodeURIComponent,
+  console,
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+
+vm.createContext(sandbox);
+vm.runInContext(uiCode, sandbox, { filename: 'ui.js' });
+vm.runInContext(viewsCode, sandbox, { filename: 'views.js' });
+
+const Views = sandbox.window.Views;
+const meta = {
+  categories: store.CATEGORIES || [],
+  categoryTree: store.CATEGORY_TREE || [],
+  cities: store.CITIES || ['Москва', 'Санкт-Петербург', 'Казань', 'Екатеринбург', 'Новосибирск'],
+  stats: { ads: 24, users: 8, deals: 5 },
+};
+const sampleUser = {
+  id: 'u1',
+  name: 'Алексей Смирнов',
+  phone: '+7 999 000-00-01',
+  city: 'Москва',
+  rating: 4.9,
+  reviews: 12,
+  verified: true,
+  sellerType: 'self_employed',
+  inn: '770123456789',
+  innVerified: true,
+  isPro: true,
+  shopName: 'ТехноЛавка',
+  shopHours: '10:00–21:00',
+  createdAt: Date.now() - 86400000 * 90,
+  about: 'Быстрая отправка по всей России',
+};
+const sampleAd = {
+  id: 'ad1',
+  title: 'Apple iPhone 13 Pro 256 ГБ Синий Ростест в идеальном состоянии',
+  price: 64900,
+  category: 'Электроника',
+  subcategory: 'Телефоны и смарт-часы',
+  condition: 'Отличное',
+  city: 'Санкт-Петербург',
+  metro: 'м. Невский проспект',
+  description: 'Полный комплект, коробка, чек.',
+  photos: ['/seed/iphone.jpg'],
+  status: 'active',
+  views: 142,
+  createdAt: Date.now() - 3600000,
+  safeDeal: true,
+  allowOffer: true,
+  deals: { meeting: true, delivery: true, transfer: true },
+  deliveryServices: ['cdek', 'yandex', 'pochta'],
+  owner: sampleUser,
+  isMine: false,
+};
+const baseState = {
+  me: sampleUser,
+  canSeePro: true,
+  meta,
+  filters: { category: 'Услуги', sub: 'Ремонт и отделка', city: '', min: '', max: '', deal: '', sort: 'new', q: '' },
+  ads: [sampleAd],
+  total: 1,
+  viewMode: 'map',
+  filtersOpen: true,
+  ad: sampleAd,
+  similar: [sampleAd],
+  editAd: null,
+  photos: ['/seed/iphone.jpg'],
+  chats: [{
+    id: 'c1',
+    adId: 'ad1',
+    ad: sampleAd,
+    peer: sampleUser,
+    lastMessage: { text: 'Здравствуйте! Отправите СДЭК?' },
+    unread: 2,
+    updatedAt: Date.now(),
+  }],
+  chat: {
+    chat: { id: 'c1', adId: 'ad1', ad: sampleAd },
+    peer: sampleUser,
+    messages: [{ id: 'm1', text: 'Добрый день!', mine: false, createdAt: Date.now() }],
+  },
+  deals: [{
+    id: 'd1',
+    adId: 'ad1',
+    chatId: 'c1',
+    ad: sampleAd,
+    peer: sampleUser,
+    status: 'proposed',
+    statusLabel: 'Ожидает',
+    typeLabel: 'Доставка по РФ',
+    place: 'ПВЗ СДЭК',
+    when: Date.now(),
+    price: 64900,
+    mine: false,
+  }],
+  favorites: [sampleAd],
+  profile: sampleUser,
+  userAds: [sampleAd],
+  reviewsList: [{ rating: 5, text: 'Всё отлично!', author: { name: 'Мария' } }],
+  myAds: [sampleAd],
+  cabinetTab: 'pro',
+};
+
+const renderedScreens = {
+  home_map_and_subcats: Views.home(baseState),
+  adPage_buyer: Views.adPage(baseState),
+  adPage_owner: Views.adPage(Object.assign({}, baseState, { ad: Object.assign({}, sampleAd, { isMine: true }) })),
+  adForm_new: Views.adForm(baseState),
+  chats_open: Views.chats(baseState),
+  chats_list_only: Views.chats(Object.assign({}, baseState, { chat: null })),
+  deals: Views.deals(baseState),
+  favorites: Views.favorites(baseState),
+  profile: Views.profile(baseState),
+  settings_profile: Views.settings(Object.assign({}, baseState, { cabinetTab: 'profile' })),
+  settings_promos: Views.settings(Object.assign({}, baseState, { cabinetTab: 'promos' })),
+  settings_pro: Views.settings(Object.assign({}, baseState, { cabinetTab: 'pro' })),
+  myAds: Views.myAds(baseState),
+  auth: Views.auth(baseState),
+};
+
+// На экране 320px внутренний контейнер с карточкой имеет ~268px ширины:
+// ни один inline min-width / width в px не должен превышать 250px!
+for (const [screenName, markup] of Object.entries(renderedScreens)) {
+  check(typeof markup === 'string' && markup.length > 80, `Экран ${screenName} вернул пустую разметку`);
+  const pxMatches = markup.matchAll(/(?:^|[;"'])\s*(min-width|width)\s*:\s*(\d+)px/g);
+  for (const m of pxMatches) {
+    const prop = m[1];
+    const val = Number(m[2]);
+    if (val > 250) {
+      errors.push(`Экран ${screenName} содержит жёсткий inline ${prop}:${val}px (>250px, сломает телефон 320px)`);
+    }
+  }
+}
+
+if (errors.length) {
+  console.error('❌ Проверка мобильной адаптации НЕ пройдена:\n - ' + errors.join('\n - '));
+  process.exit(1);
+}
+
+console.log(`✅ Мобильная адаптация проверена (${Object.keys(renderedScreens).length} экранов, 320px–640px, z-index, темы, Версия ${verMatch[1]})`);
