@@ -158,6 +158,7 @@ async function api(req, res, pathname, query) {
     const d = db();
     return json(res, 200, {
       categories: S.CATEGORIES,
+      categoryTree: S.CATEGORY_TREE,
       cities: [...new Set(d.users.map(u => u.city).concat(d.ads.map(x => x.city)))].filter(Boolean).sort(),
       dealTypes: Object.entries(S.DEAL_TYPES).map(([value, label]) => ({ value, label })),
       dealStatuses: S.DEAL_STATUS,
@@ -515,6 +516,7 @@ async function api(req, res, pathname, query) {
         title: title.slice(0, 120),
         description: String(b.description || '').slice(0, 5000),
         price, category: b.category,
+        subcategory: String(b.subcategory || '').trim().slice(0, 80),
         condition: String(b.condition || 'Хорошее').slice(0, 40),
         city: String(b.city || user.city || 'Москва').slice(0, 80),
         metro: String(b.metro || '').slice(0, 80),
@@ -564,6 +566,7 @@ async function api(req, res, pathname, query) {
       if (b.description != null) ad.description = String(b.description).slice(0, 5000);
       if (b.price != null) ad.price = Math.round(Number(b.price));
       if (b.category != null && S.CATEGORIES.includes(b.category)) ad.category = b.category;
+      if (b.subcategory != null) ad.subcategory = String(b.subcategory).trim().slice(0, 80);
       if (b.city != null) ad.city = String(b.city).slice(0, 80);
       if (b.metro != null) ad.metro = String(b.metro).slice(0, 80);
       if (b.condition != null) ad.condition = String(b.condition).slice(0, 40);

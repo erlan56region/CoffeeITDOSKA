@@ -273,6 +273,7 @@ const repo = {
   searchAds(d, params) {
     const q = (params.q || '').trim().toLowerCase();
     const category = params.category || '';
+    const sub = params.sub || '';
     const city = params.city || '';
     const min = Number(params.min || 0);
     const max = Number(params.max || 0);
@@ -286,13 +287,14 @@ const repo = {
     if (onlyMine) list = d.ads.filter(a => a.ownerId === sid); // автор видит и архив
     else list = list.filter(a => a.status === 'active');
     if (category) list = list.filter(a => a.category === category);
+    if (sub) list = list.filter(a => (a.subcategory || '') === sub);
     if (city) list = list.filter(a => a.city.toLowerCase() === city.toLowerCase());
     if (min) list = list.filter(a => a.price >= min);
     if (max) list = list.filter(a => a.price <= max);
     if (deal === 'delivery') list = list.filter(a => a.deals && a.deals.delivery);
     if (deal === 'transfer') list = list.filter(a => a.deals && a.deals.transfer);
     if (deal === 'meeting') list = list.filter(a => a.deals && a.deals.meeting);
-    if (q) list = list.filter(a => (a.title + ' ' + a.description + ' ' + a.city + ' ' + a.category).toLowerCase().includes(q));
+    if (q) list = list.filter(a => (a.title + ' ' + a.description + ' ' + a.city + ' ' + a.category + ' ' + (a.subcategory || '')).toLowerCase().includes(q));
     const tierRank = (t) => (t === 'vip' ? 3 : t === 'turbo' ? 2 : t === 'start' ? 1 : 0);
     const sorted = list.slice().sort((a, b) => {
       if (sort === 'price-asc') return a.price - b.price;
@@ -338,6 +340,7 @@ const repo = {
     const ad = {
       id: this.nextId('a_'), ownerId: u.id, title: title.slice(0, 120),
       description: String(body.description || '').slice(0, 5000), price, category: body.category,
+      subcategory: String(body.subcategory || '').trim().slice(0, 80),
       condition: String(body.condition || 'Хорошее').slice(0, 40),
       city: String(body.city || u.city || 'Москва').slice(0, 80), metro: String(body.metro || '').slice(0, 80),
       photos: (body.photos || []).slice(0, 8), deals: {
@@ -364,6 +367,7 @@ const repo = {
     if (body.description != null) ad.description = String(body.description).slice(0, 5000);
     if (body.price != null) ad.price = Math.round(Number(body.price));
     if (body.category != null && CATEGORIES.includes(body.category)) ad.category = body.category;
+    if (body.subcategory != null) ad.subcategory = String(body.subcategory).trim().slice(0, 80);
     if (body.city != null) ad.city = String(body.city).slice(0, 80);
     if (body.metro != null) ad.metro = String(body.metro).slice(0, 80);
     if (body.condition != null) ad.condition = String(body.condition).slice(0, 40);
@@ -551,6 +555,7 @@ function adView(d, ad) {
   const sid = getSession();
   const owner = d.users.find(u => u.id === ad.ownerId);
   return { id: ad.id, title: ad.title, description: ad.description, price: ad.price, category: ad.category,
+    subcategory: ad.subcategory || '',
     condition: ad.condition, city: ad.city, metro: ad.metro, photos: (ad.photos || []).map(photoUrl), deals: ad.deals,
     safeDeal: ad.safeDeal !== false && !!(ad.deals && ad.deals.delivery),
     allowOffer: ad.allowOffer !== false,
@@ -588,6 +593,7 @@ function dealView(d, deal, sid) {
 /* ---------- подмена window.API: те же вызовы, но локально ---------- */
 const META = {
   categories: CATEGORIES,
+  categoryTree: CATEGORY_TREE,
   cities: ['Казань', 'Москва', 'Санкт-Петербург'],
   dealTypes: Object.entries(DEAL_TYPES).map(([value, label]) => ({ value, label })),
   dealStatuses: DEAL_STATUS,
@@ -865,6 +871,12 @@ if (before !== null) fs.writeFileSync(dbPath, before);
         u['password'] = None  # пароль демо-аккаунтов задаётся в браузере через hashPass('demo1234')
     demo = json.dumps({k: seed_db[k] for k in ('users', 'ads', 'chats', 'messages', 'favorites', 'deals', 'reviews')}, ensure_ascii=False)
 
+    cat_tree_json = subprocess.run(
+        ['node', '-e', "const S=require(process.argv[1]); process.stdout.write(JSON.stringify(S.CATEGORY_TREE));", str(ROOT / 'server' / 'store.js')],
+        capture_output=True, check=True, text=True,
+    ).stdout
+    cat_tree = json.loads(cat_tree_json)
+
     # html без внешних <link>/<script>
     body = index_html
     body = re.sub(
@@ -882,7 +894,8 @@ window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в де
 </script>
 <script>
 (function () {{
-  const CATEGORIES = {json.dumps(['Электроника','Транспорт','Недвижимость','Для дома и дачи','Личные вещи','Хобби и отдых','Детские товары','Работа','Услуги','Животные'], ensure_ascii=False)};
+  const CATEGORY_TREE = {json.dumps(cat_tree, ensure_ascii=False)};
+  const CATEGORIES = CATEGORY_TREE.map(c => c.name);
   const DEAL_TYPES = {{ meet: 'Личная встреча', delivery: 'Доставка', transfer: 'Перевозка' }};
   const DEAL_STATUS = {{ proposed: 'Предложена', confirmed: 'Подтверждена', declined: 'Отклонена', done: 'Завершена', canceled: 'Отменена' }};
   {STORE}

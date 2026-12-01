@@ -277,6 +277,7 @@
     const nextFilters = {
       q: params.get('q') || '',
       category: params.get('category') || '',
+      sub: params.get('sub') || '',
       city: params.get('city') || '',
       min: params.get('min') || '',
       max: params.get('max') || '',
@@ -501,6 +502,39 @@
       el.classList.add('field-autofilled');
     };
 
+    const fCatSelect = form.querySelector('#f-category');
+    const fSubSelect = form.querySelector('#f-subcategory');
+    const fPriceLabel = form.querySelector('#f-price-label');
+    const fPriceInp = form.querySelector('#f-price');
+    const fCondWrap = form.querySelector('#f-cond-wrap');
+
+    const syncSubcategories = (catName, preferredSub) => {
+      if (!fSubSelect) return;
+      const subs = Views.subsForCategory ? Views.subsForCategory(catName, state.meta) : [];
+      fSubSelect.innerHTML = `<option value="">Выберите подкатегорию…</option>` +
+        subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+      if (preferredSub && subs.includes(preferredSub)) {
+        fSubSelect.value = preferredSub;
+      }
+      if (fPriceLabel) {
+        fPriceLabel.textContent = catName === 'Услуги'
+          ? 'Стоимость услуги, ₽ *'
+          : catName === 'Работа'
+            ? 'Зарплата, ₽ *'
+            : 'Цена, ₽ *';
+      }
+      if (fCondWrap) {
+        fCondWrap.style.display = (catName === 'Услуги' || catName === 'Работа') ? 'none' : '';
+      }
+      if (catName === 'Отдам даром' && fPriceInp && !fPriceInp.value) {
+        fPriceInp.value = '0';
+      }
+    };
+
+    if (fCatSelect) {
+      fCatSelect.onchange = () => syncSubcategories(fCatSelect.value, '');
+    }
+
     const sampleBtn = $('#ai-import-sample');
     const rawInp = $('#ai-raw-import');
     const runImpBtn = $('#ai-run-import');
@@ -519,8 +553,9 @@
         // 1) Цена в рублях РФ
         let parsedPrice = '';
         const mThou = /(\d{1,3})\s*(тыс|т\.р\.?|тр|к)\b/i.exec(low);
-        const mRub = /(\d{1,3}(?:[\s.,]\d{3})+|\d{4,8})\s*(₽|руб|р\b)?/i.exec(raw);
-        if (mThou) parsedPrice = String(Number(mThou[1]) * 1000);
+        const mRub = /(\d{1,3}(?:[\s.,]\d{3})+|\d{3,8})\s*(₽|руб|р\b)?/i.exec(raw);
+        if (/даром|бесплатно/i.test(low) && !mThou) parsedPrice = '0';
+        else if (mThou) parsedPrice = String(Number(mThou[1]) * 1000);
         else if (mRub) parsedPrice = mRub[1].replace(/\D/g, '');
 
         // 2) Город РФ
@@ -537,15 +572,59 @@
           if (found) parsedCity = found;
         }
 
-        // 3) Категория
+        // 3) Категория и подкатегория (все 14 разделов Авито-формата)
         let parsedCat = 'Электроника';
-        if (/авто|седан|кроссовер|пробег|птс|шины|колес/i.test(low)) parsedCat = 'Транспорт';
-        else if (/квартир|студи|комнат|дом\b|участок|аренд/i.test(low)) parsedCat = 'Недвижимость';
-        else if (/диван|кресл|стол|шкаф|шурупов|дрель|кроват/i.test(low)) parsedCat = 'Для дома и дачи';
-        else if (/куртк|пуховик|кроссовк|плать|сумк|ботинк/i.test(low)) parsedCat = 'Личные вещи';
-        else if (/велосипед|гитар|самокат|лыж|палатк/i.test(low)) parsedCat = 'Хобби и отдых';
-        else if (/коляск|кроватк|детск|игрушк/i.test(low)) parsedCat = 'Детские товары';
-        else if (/перевез|ремонт|услуг|мастер|грузчик|уборк/i.test(low)) parsedCat = 'Услуги';
+        let parsedSub = 'Телефоны и смартфоны';
+        if (/отдам даром|за шоколадк|даром самовывоз/i.test(low)) {
+          parsedCat = 'Отдам даром'; parsedSub = 'Мебель и вещи для дома даром';
+        } else if (/шины|диски|колес|резин\S*\s+r1|фара|бампер|видеорегистратор|автомагнитол|запчаст/i.test(low)) {
+          parsedCat = 'Запчасти и автотовары';
+          parsedSub = /шин|диск|колес|резин/i.test(low) ? 'Шины, диски и колёса' : 'Запчасти для автомобилей';
+        } else if (/автомобил|седан|кроссовер|хэтчбек|пробег|птс|акпп|мкпп|мотоцикл|скутер|газель продам/i.test(low)) {
+          parsedCat = 'Транспорт';
+          parsedSub = /мотоцикл|скутер|мопед/i.test(low) ? 'Мотоциклы и мототехника' : 'Автомобили с пробегом';
+        } else if (/ваканси|требуется|зарплат|сменн\S+\s+график|подработк|курьер|резюме|вахт/i.test(low)) {
+          parsedCat = 'Работа';
+          parsedSub = /курьер|водител/i.test(low) ? 'Курьеры, водители и логистика' : /резюме|ищу работ/i.test(low) ? 'Резюме соискателей' : 'Вакансии — полный день';
+        } else if (/сантехник|электрик|муж на час|мастер на час|перевез|грузчик|клининг|уборк|ремонт квартир|отделк|маникюр|репетитор|эвакуатор|шиномонтаж|услуг|сборк\S+\s+мебел/i.test(low)) {
+          parsedCat = 'Услуги';
+          if (/сантехник|электрик|мастер на час|муж на час/i.test(low)) parsedSub = 'Сантехника, электрика, мастер на час';
+          else if (/перевез|грузчик|газель/i.test(low)) parsedSub = 'Грузоперевозки и грузчики';
+          else if (/маникюр|ресниц|волос|массаж|косметолог/i.test(low)) parsedSub = 'Красота и здоровье (маникюр, волосы, массаж)';
+          else if (/репетитор|английск|егэ|огэ|обучен/i.test(low)) parsedSub = 'Репетиторы, курсы и обучение';
+          else if (/клининг|уборк|химчистк/i.test(low)) parsedSub = 'Уборка, клининг и химчистка';
+          else parsedSub = 'Ремонт и отделка квартир';
+        } else if (/квартир|студи|комнат|коттедж|участок|гараж|посуточн|сдам|сниму/i.test(low)) {
+          parsedCat = 'Недвижимость';
+          parsedSub = /посуточн/i.test(low) ? 'Квартиры и дома — посуточно' : /сдам|аренд/i.test(low) ? 'Квартиры — снять длительно' : /участок/i.test(low) ? 'Земельные участки' : 'Квартиры — купить';
+        } else if (/кофемолк|витрин\S+\s+для|оборудован\S+\s+для|готовый бизнес|франшиз|стеллаж\S+\s+торгов|станок/i.test(low)) {
+          parsedCat = 'Бизнес и оборудование';
+          parsedSub = /кафе|кофе|пекарн|ресторан/i.test(low) ? 'Оборудование для кафе и пекарен' : 'Готовый бизнес и франшизы';
+        } else if (/кошк|котен|собак|щенок|аквариум|корм для|передержк|груминг/i.test(low)) {
+          parsedCat = 'Животные';
+          parsedSub = /собак|щенок/i.test(low) ? 'Собаки' : /кошк|котен/i.test(low) ? 'Кошки' : 'Товары, корма и домики для животных';
+        } else if (/тонометр|ортопед|костыл|ингалятор|массажер/i.test(low)) {
+          parsedCat = 'Здоровье и медтехника'; parsedSub = 'Домашние медприборы и тонометры';
+        } else if (/диван|кресл|стол|шкаф|шурупов|дрель|перфоратор|кроват|холодильник|стиральн/i.test(low)) {
+          parsedCat = 'Для дома и дачи';
+          parsedSub = /шурупов|дрель|перфоратор|инструмент/i.test(low) ? 'Инструменты (электро- и ручные)' : /холодильник|стиральн|плит|пылесос/i.test(low) ? 'Бытовая техника для дома и кухни' : 'Мебель и интерьер';
+        } else if (/куртк|пуховик|кроссовк|плать|сумк|ботинк|джинс|часы наручн|парфюм/i.test(low)) {
+          parsedCat = 'Личные вещи';
+          parsedSub = /мужск/i.test(low) ? 'Мужская одежда и обувь' : 'Женская одежда, обувь и сумки';
+        } else if (/велосипед|гитар|самокат|лыж|палатк|гантел|тренажер|книг/i.test(low)) {
+          parsedCat = 'Хобби и отдых';
+          parsedSub = /велосипед|самокат/i.test(low) ? 'Велосипеды и самокаты' : /гитар|пианин|синтезатор/i.test(low) ? 'Музыкальные инструменты' : 'Спорт, тренажёры и туризм';
+        } else if (/коляск|кроватк|детск|игрушк|автокресл|lego/i.test(low)) {
+          parsedCat = 'Детские товары';
+          parsedSub = /коляск|автокресл/i.test(low) ? 'Коляски и автокресла' : 'Игрушки и конструкторы';
+        } else {
+          parsedCat = 'Электроника';
+          if (/macbook|ноутбук|компьютер|пк\b/i.test(low)) parsedSub = 'Ноутбуки и настольные ПК';
+          else if (/playstation|ps5|ps4|xbox|nintendo/i.test(low)) parsedSub = 'Игровые приставки и игры';
+          else if (/airpods|наушник|колонк/i.test(low)) parsedSub = 'Аудио, наушники и колонки';
+          else if (/ipad|планшет/i.test(low)) parsedSub = 'Планшеты и электронные книги';
+          else parsedSub = 'Телефоны и смартфоны';
+        }
 
         // 4) Состояние
         let parsedCond = 'Хорошее';
@@ -571,13 +650,15 @@
         const fDesc = form.querySelector('#f-description');
 
         fTitle.value = titleClean; flashField(fTitle);
-        if (parsedPrice) { fPrice.value = parsedPrice; flashField(fPrice); }
+        if (parsedPrice !== '') { fPrice.value = parsedPrice; flashField(fPrice); }
         fCat.value = parsedCat; flashField(fCat);
+        syncSubcategories(parsedCat, parsedSub);
+        if (fSubSelect) flashField(fSubSelect);
         if (parsedCity) { fCity.value = parsedCity; flashField(fCity); }
         fCond.value = parsedCond; flashField(fCond);
-        fDesc.value = raw + '\n\nБыстро отвечаю в чате CoffeeIT. Возможна личная встреча или отправка Безопасной сделкой СБП по РФ (СДЭК / Яндекс Доставка / Почта России).';
+        fDesc.value = raw + '\n\nБыстро отвечаю в чате CoffeeIT. Пишите или звоните — договоримся об удобном времени.';
         flashField(fDesc);
-        toast('⚡ Объявление распознано! Проверьте поля и нажмите «Опубликовать».');
+        toast('⚡ Поля заполнены автоматически! Проверьте и нажмите «Опубликовать».');
       };
     }
 
@@ -658,10 +739,11 @@
       const payload = {
         title: fd.get('title').toString().trim(),
         category: fd.get('category').toString(),
+        subcategory: (fd.get('subcategory') || '').toString().trim(),
         price: Number(fd.get('price')),
         city: fd.get('city').toString().trim(),
         metro: fd.get('metro').toString().trim(),
-        condition: fd.get('condition').toString(),
+        condition: (fd.get('condition') || 'Хорошее').toString(),
         description: fd.get('description').toString().trim(),
         deals: {
           meeting: !!form.querySelector('[name="d-meeting"]').checked,
@@ -2409,7 +2491,117 @@
     }
   }
 
+  function openCatalogModal(initialCategory) {
+    const tree = Views.getCategoryTree ? Views.getCategoryTree(state.meta) : [];
+    if (!tree.length) return;
+    let activeCat = initialCategory || (state.filters && state.filters.category) || tree[0].name;
+    if (!tree.some(x => x.name === activeCat)) activeCat = tree[0].name;
+
+    openModal({
+      title: 'Все категории товаров и услуг',
+      body: `
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <input class="input" id="catalog-search" type="search" placeholder="Быстрый поиск раздела: шины, сантехник, ноутбуки, квартиры, коляски…" autocomplete="off"/>
+          <div id="catalog-search-results" hidden style="display:flex;flex-direction:column;gap:6px;max-height:56vh;overflow-y:auto"></div>
+          <div class="catalog-layout" id="catalog-main-layout">
+            <div class="catalog-roots" id="catalog-roots" role="tablist" aria-label="Основные разделы">
+              ${tree.map(item => `
+                <button type="button" class="catalog-root-btn ${item.name === activeCat ? 'active' : ''}" data-cat-root="${esc(item.name)}">
+                  <span style="font-size:17px;line-height:1">${esc(item.icon || '📦')}</span>
+                  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(item.name)}</span>
+                </button>`).join('')}
+            </div>
+            <div class="catalog-subs-pane" id="catalog-subs-pane"></div>
+          </div>
+        </div>`,
+      onMount: (root, close) => {
+        const modalCard = root.querySelector('.modal');
+        if (modalCard) modalCard.classList.add('modal-catalog');
+
+        const searchInp = root.querySelector('#catalog-search');
+        const searchBox = root.querySelector('#catalog-search-results');
+        const mainLayout = root.querySelector('#catalog-main-layout');
+        const subsPane = root.querySelector('#catalog-subs-pane');
+        const rootBtns = Array.from(root.querySelectorAll('[data-cat-root]'));
+
+        const drawSubs = (catName) => {
+          activeCat = catName;
+          rootBtns.forEach(b => b.classList.toggle('active', b.dataset.catRoot === catName));
+          const cur = tree.find(x => x.name === catName) || tree[0];
+          const subs = cur.subs || [];
+          subsPane.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border)">
+              <div style="font-size:18px;font-weight:800">${esc(cur.icon || '')} ${esc(cur.name)}</div>
+              <a class="btn btn-primary btn-sm" href="/?category=${encodeURIComponent(cur.name)}" data-cat-go="/?category=${encodeURIComponent(cur.name)}">Смотреть все в разделе →</a>
+            </div>
+            <div class="catalog-subs-grid">
+              ${subs.map(s => `
+                <a class="catalog-sub-link" href="/?category=${encodeURIComponent(cur.name)}&sub=${encodeURIComponent(s)}" data-cat-go="/?category=${encodeURIComponent(cur.name)}&sub=${encodeURIComponent(s)}">
+                  <span>${esc(s)}</span>
+                  <span class="muted small">→</span>
+                </a>`).join('')}
+            </div>`;
+          subsPane.querySelectorAll('[data-cat-go]').forEach((a) => {
+            a.onclick = (ev) => { ev.preventDefault(); close(); navigate(a.dataset.catGo); };
+          });
+        };
+
+        const isHoverable = window.matchMedia && window.matchMedia('(hover: hover)').matches;
+        rootBtns.forEach((btn) => {
+          btn.onclick = () => drawSubs(btn.dataset.catRoot);
+          if (isHoverable) btn.onmouseenter = () => drawSubs(btn.dataset.catRoot);
+        });
+
+        searchInp.oninput = () => {
+          const q = (searchInp.value || '').trim().toLowerCase();
+          if (!q) {
+            searchBox.hidden = true;
+            mainLayout.style.display = '';
+            return;
+          }
+          const matches = [];
+          tree.forEach((c) => {
+            if (c.name.toLowerCase().includes(q)) {
+              matches.push({ label: `${c.icon} ${c.name} — весь раздел`, href: `/?category=${encodeURIComponent(c.name)}` });
+            }
+            (c.subs || []).forEach((s) => {
+              if (s.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)) {
+                matches.push({ label: `${c.icon} ${s}`, sub: c.name, href: `/?category=${encodeURIComponent(c.name)}&sub=${encodeURIComponent(s)}` });
+              }
+            });
+          });
+          mainLayout.style.display = 'none';
+          searchBox.hidden = false;
+          if (!matches.length) {
+            searchBox.innerHTML = `<div class="small muted" style="padding:14px 4px">Подходящих разделов не найдено. Попробуйте поиск по объявлениям: <button type="button" class="btn btn-sm btn-primary" id="cat-q-fallback" style="margin-left:6px">Искать «${esc(searchInp.value.trim())}»</button></div>`;
+            const fb = searchBox.querySelector('#cat-q-fallback');
+            if (fb) fb.onclick = () => { close(); navigate('/?q=' + encodeURIComponent(searchInp.value.trim())); };
+            return;
+          }
+          searchBox.innerHTML = matches.slice(0, 24).map(m => `
+            <a class="catalog-sub-link" href="${esc(m.href)}" data-cat-go="${esc(m.href)}">
+              <span><b>${esc(m.label)}</b>${m.sub ? ` <span class="muted small">· ${esc(m.sub)}</span>` : ''}</span>
+              <span class="muted small">→</span>
+            </a>`).join('');
+          searchBox.querySelectorAll('[data-cat-go]').forEach((a) => {
+            a.onclick = (ev) => { ev.preventDefault(); close(); navigate(a.dataset.catGo); };
+          });
+        };
+
+        drawSubs(activeCat);
+      },
+    });
+  }
+
   document.addEventListener('click', async (e) => {
+    const catBtn = e.target.closest('[data-open-catalog]');
+    if (catBtn) {
+      e.preventDefault();
+      if (!state.meta) { try { await loadMeta(); } catch (err) {} }
+      openCatalogModal(catBtn.dataset.openCatalog || '');
+      return;
+    }
+
     const aiBtn = e.target.closest('[data-open-ai]');
     if (aiBtn) {
       e.preventDefault();

@@ -23,6 +23,45 @@
     pecom: 'ПЭК / Деловые Линии',
   };
 
+  const DEFAULT_CAT_ICONS = {
+    'Транспорт': '🚗',
+    'Запчасти и автотовары': '🔧',
+    'Недвижимость': '🏠',
+    'Работа': '💼',
+    'Услуги': '🛠️',
+    'Личные вещи': '🧥',
+    'Для дома и дачи': '🛋️',
+    'Электроника': '📱',
+    'Хобби и отдых': '🎸',
+    'Животные': '🐾',
+    'Детские товары': '🍼',
+    'Бизнес и оборудование': '🏭',
+    'Здоровье и медтехника': '🏥',
+    'Отдам даром': '🎁',
+  };
+
+  function getCategoryTree(meta) {
+    if (meta && Array.isArray(meta.categoryTree) && meta.categoryTree.length) return meta.categoryTree;
+    const cats = (meta && Array.isArray(meta.categories) && meta.categories.length)
+      ? meta.categories
+      : Object.keys(DEFAULT_CAT_ICONS);
+    return cats.map(name => ({ name, icon: DEFAULT_CAT_ICONS[name] || '📦', subs: [] }));
+  }
+
+  function catIcon(name, meta) {
+    if (meta && Array.isArray(meta.categoryTree)) {
+      const found = meta.categoryTree.find(x => x.name === name);
+      if (found && found.icon) return found.icon;
+    }
+    return DEFAULT_CAT_ICONS[name] || '📦';
+  }
+
+  function subsForCategory(name, meta) {
+    const tree = getCategoryTree(meta);
+    const found = tree.find(x => x.name === name);
+    return found && Array.isArray(found.subs) ? found.subs : [];
+  }
+
   function getAdPromoTier(ad) {
     if (!ad) return '';
     try {
@@ -95,14 +134,29 @@
   const sidebar = (state) => {
     const meta = state.meta || { categories: [], cities: [] };
     const cat = state.filters.category || '';
+    const sub = state.filters.sub || '';
+    const tree = getCategoryTree(meta);
     return `
     <aside class="sidebar">
       <div class="card card-pad">
-        <div class="card-title">Категории</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+          <div class="card-title" style="margin:0">Категории</div>
+          <button type="button" class="btn btn-ghost btn-sm" data-open-catalog style="height:28px;padding:0 8px;font-size:12px">Все разделы ⊞</button>
+        </div>
         <div>
-          <a class="side-link ${cat ? '' : 'active'}" href="/" data-link>Все объявления <span class="muted small">${compact(meta.stats ? meta.stats.ads : '')}</span></a>
-          ${meta.categories.map((c) => `
-            <a class="side-link ${cat === c ? 'active' : ''}" href="/?category=${encodeURIComponent(c)}" data-link>${esc(c)}</a>`).join('')}
+          <a class="side-link ${cat ? '' : 'active'}" href="/" data-link><span>✨ Все объявления</span> <span class="muted small">${compact(meta.stats ? meta.stats.ads : '')}</span></a>
+          ${tree.map((item) => {
+            const c = item.name;
+            const isAct = cat === c;
+            const subs = item.subs || [];
+            return `
+              <a class="side-link ${isAct && !sub ? 'active' : ''}" href="/?category=${encodeURIComponent(c)}" data-link ${isAct ? 'style="font-weight:700;color:var(--primary)"' : ''}>
+                <span>${esc(item.icon || catIcon(c, meta))} ${esc(c)}</span>
+              </a>
+              ${isAct && subs.length ? `<div class="side-sublist">
+                ${subs.map(s => `<a class="side-sublink ${sub === s ? 'active' : ''}" href="/?category=${encodeURIComponent(c)}&sub=${encodeURIComponent(s)}" data-link>${esc(s)}</a>`).join('')}
+              </div>` : ''}`;
+          }).join('')}
         </div>
       </div>
       <div class="card card-pad">
@@ -201,10 +255,11 @@
       </div>
 
       <div class="cat-strip" aria-label="Быстрые категории">
+        <button type="button" class="cat-pill" data-open-catalog><span>⊞</span><b>Все категории</b></button>
         <a class="cat-pill ${!f.category ? 'active' : ''}" href="/" data-link><span>✨</span><b>Все</b></a>
-        ${(state.meta && state.meta.categories ? state.meta.categories : []).map((c) => {
-          const ico = { 'Электроника':'📱','Транспорт':'🚗','Недвижимость':'🏠','Для дома и дачи':'🛋️','Личные вещи':'🧥','Хобби и отдых':'🎸','Детские товары':'🍼','Работа':'💼','Услуги':'🛠️','Животные':'🐾' }[c] || '📦';
-          return `<a class="cat-pill ${f.category === c ? 'active' : ''}" href="/?category=${encodeURIComponent(c)}" data-link><span>${ico}</span><b>${esc(c)}</b></a>`;
+        ${getCategoryTree(state.meta).map((item) => {
+          const c = item.name;
+          return `<a class="cat-pill ${f.category === c ? 'active' : ''}" href="/?category=${encodeURIComponent(c)}" data-link><span>${esc(item.icon || '📦')}</span><b>${esc(c)}</b></a>`;
         }).join('')}
       </div>
 
@@ -271,6 +326,15 @@
             </div>
           </div>
 
+          ${f.category ? (() => {
+            const subs = subsForCategory(f.category, meta);
+            if (!subs.length) return '';
+            return `<div class="subcat-bar" aria-label="Подкатегории раздела">
+              <a class="subcat-chip ${!f.sub ? 'active' : ''}" href="/?category=${encodeURIComponent(f.category)}" data-link>Все в разделе</a>
+              ${subs.map(s => `<a class="subcat-chip ${f.sub === s ? 'active' : ''}" href="/?category=${encodeURIComponent(f.category)}&sub=${encodeURIComponent(s)}" data-link>${esc(s)}</a>`).join('')}
+            </div>`;
+          })() : ''}
+
           ${state.viewMode === 'map' ? rfMapSection(state) : ''}
 
           <form class="card card-pad filter-collapsible ${(f.city || f.min || f.max || f.deal || state.filtersOpen) ? '' : 'is-collapsed'}" id="filter-form" style="margin-bottom:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
@@ -291,7 +355,7 @@
               </select>
             </div>
             <button class="btn btn-primary" type="submit">Показать</button>
-            ${(f.city || f.min || f.max || f.deal || f.category) ? '<a class="btn btn-ghost" href="/" data-link>Сбросить</a>' : ''}
+            ${(f.city || f.min || f.max || f.deal || f.category || f.sub) ? '<a class="btn btn-ghost" href="/" data-link>Сбросить</a>' : ''}
           </form>
 
           ${state.loading ? skeletonGrid() : (items.length ? `
@@ -304,6 +368,7 @@
   }
 
   function cat(f) {
+    if (f.category && f.sub) return esc(f.sub);
     return f.category ? esc(f.category) : 'Свежие объявления';
   }
   function dealLabel(d) {
@@ -331,7 +396,7 @@
     return `
     <div class="container">
       <div class="muted small" style="margin-bottom:14px">
-        <a href="/" data-link>Главная</a> / <a href="/?category=${encodeURIComponent(ad.category)}" data-link>${esc(ad.category)}</a> / ${esc(ad.title)}
+        <a href="/" data-link>Главная</a> / <a href="/?category=${encodeURIComponent(ad.category)}" data-link>${esc(ad.category)}</a>${ad.subcategory ? ` / <a href="/?category=${encodeURIComponent(ad.category)}&sub=${encodeURIComponent(ad.subcategory)}" data-link>${esc(ad.subcategory)}</a>` : ''} / ${esc(ad.title)}
       </div>
       <div class="ad-page">
         <div>
@@ -351,7 +416,8 @@
 
             <dl class="specs">
               <div class="spec"><dt>Категория</dt><dd>${esc(ad.category)}</dd></div>
-              <div class="spec"><dt>Состояние</dt><dd>${esc(ad.condition)}</dd></div>
+              ${ad.subcategory ? `<div class="spec"><dt>Подкатегория</dt><dd>${esc(ad.subcategory)}</dd></div>` : ''}
+              ${ad.category !== 'Услуги' && ad.category !== 'Работа' ? `<div class="spec"><dt>Состояние</dt><dd>${esc(ad.condition)}</dd></div>` : ''}
               <div class="spec"><dt>Город</dt><dd>${esc(ad.city)}</dd></div>
               <div class="spec"><dt>Район / метро</dt><dd>${esc(ad.metro || '—')}</dd></div>
             </dl>
@@ -475,12 +541,31 @@
             <div class="field">
               <label for="f-category">Категория *</label>
               <select class="select" id="f-category" name="category" required>
-                ${meta.categories.map(c => `<option ${v.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                ${getCategoryTree(meta).map(item => `<option value="${esc(item.name)}" ${v.category === item.name ? 'selected' : ''}>${esc(item.icon ? item.icon + ' ' + item.name : item.name)}</option>`).join('')}
               </select>
             </div>
             <div class="field">
-              <label for="f-price">Цена, ₽ *</label>
+              <label for="f-subcategory">Подкатегория</label>
+              <select class="select" id="f-subcategory" name="subcategory">
+                ${(() => {
+                  const curCat = v.category || (getCategoryTree(meta)[0] && getCategoryTree(meta)[0].name) || '';
+                  const subs = subsForCategory(curCat, meta);
+                  return `<option value="">Выберите подкатегорию…</option>` +
+                    subs.map(s => `<option value="${esc(s)}" ${v.subcategory === s ? 'selected' : ''}>${esc(s)}</option>`).join('');
+                })()}
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="f-price" id="f-price-label">${v.category === 'Услуги' ? 'Стоимость услуги, ₽ *' : v.category === 'Работа' ? 'Зарплата, ₽ *' : 'Цена, ₽ *'}</label>
               <input class="input" id="f-price" name="price" type="number" min="0" step="1" required placeholder="0" value="${v.price != null ? esc(v.price) : ''}"/>
+            </div>
+            <div class="field" id="f-cond-wrap" style="${(v.category === 'Услуги' || v.category === 'Работа') ? 'display:none' : ''}">
+              <label for="f-condition">Состояние</label>
+              <select class="select" id="f-condition" name="condition">
+                ${['Новое', 'Отличное', 'Хорошее', 'Б/у', 'Требует ремонта'].map(x => `<option ${v.condition === x ? 'selected' : ''}>${x}</option>`).join('')}
+              </select>
             </div>
           </div>
           <div class="row">
@@ -493,12 +578,6 @@
               <label for="f-metro">Район, ЖК или станция метро</label>
               <input class="input" id="f-metro" name="metro" placeholder="м. Тверская / Центр" value="${esc(v.metro || '')}"/>
             </div>
-          </div>
-          <div class="field">
-            <label for="f-condition">Состояние</label>
-            <select class="select" id="f-condition" name="condition">
-              ${['Новое', 'Отличное', 'Хорошее', 'Б/у', 'Требует ремонта'].map(x => `<option ${v.condition === x ? 'selected' : ''}>${x}</option>`).join('')}
-            </select>
           </div>
           <div class="field">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -1088,5 +1167,5 @@
     </div></div>`;
   }
 
-  window.Views = { home, adPage, adForm, chats, chatPanel, deals, favorites, profile, settings, myAds, proPage, auth, notFound, adCard, loginRequired, RU_PLACES, RF_DELIVERY_LABELS };
+  window.Views = { home, adPage, adForm, chats, chatPanel, deals, favorites, profile, settings, myAds, proPage, auth, notFound, adCard, loginRequired, RU_PLACES, RF_DELIVERY_LABELS, getCategoryTree, subsForCategory, catIcon };
 })();
