@@ -40,13 +40,12 @@
   function sellerStatusBadge(owner) {
     if (!owner) return '';
     const parts = [];
-    if (owner.isPro) parts.push('<span class="pro-mini-pill">👑 PRO-Магазин</span>');
     if (owner.sellerType === 'self_employed') {
-      parts.push(`<span class="pill green" style="font-size:11px">Самозанятый НПД${owner.innVerified ? ' · ИНН РФ ✓' : ''}</span>`);
+      parts.push(`<span class="pill green" style="font-size:11px">Самозанятый${owner.innVerified ? ' · ИНН ✓' : ''}</span>`);
     } else if (owner.sellerType === 'company') {
-      parts.push(`<span class="pill green" style="font-size:11px">ИП / Юрлицо РФ${owner.innVerified ? ' · ИНН ✓' : ''}</span>`);
+      parts.push(`<span class="pill green" style="font-size:11px">Юрлицо / ИП${owner.innVerified ? ' · ИНН ✓' : ''}</span>`);
     } else if (owner.innVerified) {
-      parts.push('<span class="pill green" style="font-size:11px">ИНН РФ проверен ✓</span>');
+      parts.push('<span class="pill green" style="font-size:11px">ИНН проверен ✓</span>');
     }
     return parts.join(' ');
   }
@@ -58,9 +57,9 @@
     const tier = (!ad.status || ad.status === 'active') ? getAdPromoTier(ad) : '';
     const staggerStyle = typeof o.index === 'number' ? ` style="--stagger-i:${Math.min(11, o.index)}"` : '';
     const tierBadge = tier === 'vip'
-      ? '<span class="promo-badge vip">👑 VIP ×10</span>'
+      ? '<span class="promo-badge vip">★ VIP</span>'
       : tier === 'turbo'
-        ? '<span class="promo-badge turbo">⚡ ТУРБО ×5</span>'
+        ? '<span class="promo-badge turbo">⚡ Турбо</span>'
         : tier === 'start'
           ? '<span class="promo-badge start">★ ТОП</span>'
           : '';
@@ -76,22 +75,18 @@
         <button type="button" class="ad-quick" data-quick-ad="${esc(ad.id)}" title="Быстрый просмотр" aria-label="Быстрый просмотр">${icons.eye}</button>
         <button class="ad-fav ${ad.favorite ? 'on' : ''}" data-fav="${esc(ad.id)}" aria-label="В избранное">${icons.heart}</button>` : ''}
       <div class="ad-body">
-        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px">
-          <div class="ad-price">${esc(price(ad.price))}</div>
-          ${ad.owner && ad.owner.isPro ? '<span class="pro-mini-pill" title="Проверенный PRO-магазин">👑 PRO</span>' : ''}
-        </div>
+        <div class="ad-price">${esc(price(ad.price))}</div>
         <a class="ad-name" href="/ad/${esc(ad.id)}" data-link>${esc(ad.title)}</a>
         <div class="ad-tags">
-          ${ad.safeDeal ? '<span class="safe-pill" title="Безопасная сделка через СБП / Карту Мир">🛡️ СБП</span>' : ''}
-          ${ad.deals && ad.deals.meeting ? '<span class="tag">Встреча</span>' : ''}
-          ${ad.deals && ad.deals.delivery ? '<span class="tag tag-accent">Доставка РФ</span>' : ''}
+          ${ad.safeDeal ? '<span class="safe-pill" title="Безопасная сделка через СБП">Безопасная сделка</span>' : ''}
+          ${ad.deals && ad.deals.delivery ? '<span class="tag tag-accent">Доставка</span>' : (ad.deals && ad.deals.meeting ? '<span class="tag">Встреча</span>' : '')}
           ${ad.deals && ad.deals.transfer ? '<span class="tag">Перевозка</span>' : ''}
         </div>
         <div class="ad-meta">
           <span>${esc(ad.city)}${ad.metro ? ' · ' + esc(ad.metro) : ''}</span>
           <span>·</span>
           <span>${esc(timeAgo(ad.createdAt))}</span>
-          ${tier ? '<span class="erid-tag" style="margin-left:auto" title="Платное продвижение на площадке (ФЗ-38)">Промо</span>' : ''}
+          ${tier ? '<span class="erid-tag" style="margin-left:auto">Промо</span>' : ''}
         </div>
       </div>
     </article>`;
@@ -110,17 +105,10 @@
             <a class="side-link ${cat === c ? 'active' : ''}" href="/?category=${encodeURIComponent(c)}" data-link>${esc(c)}</a>`).join('')}
         </div>
       </div>
-      <div class="card card-pad" style="background:linear-gradient(145deg,color-mix(in srgb,var(--primary) 11%,var(--card)),var(--card));border-color:color-mix(in srgb,var(--primary) 32%,var(--border))">
-        <div style="display:flex;align-items:center;gap:6px;font-weight:800;font-size:15px;margin-bottom:6px">
-          <span class="pro-crown">👑</span><span>PRO-Магазин для бизнеса</span>
-        </div>
-        <p class="small muted" style="margin-bottom:12px">Безлимит объявлений, витрина компании, проверка ИНН ФНС РФ и автоподнятие за <b>1 490 ₽/мес</b> без комиссии с продаж.</p>
-        <a class="btn btn-primary btn-sm" href="/pro" data-link style="width:100%">Открыть витрину →</a>
-      </div>
       <div class="card card-pad">
-        <div class="card-title">Стандарт безопасности РФ</div>
-        <p class="small muted" style="margin-bottom:10px">Расчёты через СБП (НСПК) и карты «Мир», доставка СДЭК, Яндекс и Почтой России, чек 54-ФЗ / НПД.</p>
-        <a class="btn btn-sm" href="/new" data-link style="width:100%">+ Подать объявление</a>
+        <div class="card-title">Просто и удобно</div>
+        <p class="small muted" style="margin-bottom:12px">Подайте объявление бесплатно за минуту, договоритесь в чате о личной встрече или доставке СДЭК, Яндекс и Почтой России.</p>
+        <a class="btn btn-primary btn-sm" href="/new" data-link style="width:100%">+ Подать объявление</a>
       </div>
     </aside>`;
   };
@@ -184,14 +172,13 @@
       <div class="hero hero-2026">
         <div class="hero-grid">
           <div class="hero-main">
-            <div class="hero-badge"><span class="live-dot"></span>РФ Классифайд 2026 · СБП &amp; МИР · 0% комиссии продавцам</div>
-            <h1>Покупайте и продавайте<br/><span class="hero-grad-text">по всей России</span> на CoffeeIT</h1>
-            <p>Безопасные расчёты через СБП НСПК и карты «Мир», доставка СДЭК, Яндекс и Почтой России, умный AI-помощник и PRO-витрины с проверкой ИНН ФНС.</p>
+            <div class="hero-badge"><span class="live-dot"></span>Бесплатная подача объявлений · Удобно с телефона и ПК</div>
+            <h1>Покупайте и продавайте<br/><span class="hero-grad-text">легко и спокойно</span> на CoffeeIT</h1>
+            <p>Находите нужные вещи рядом с домом или с доставкой по всей России, общайтесь в быстром чате и договаривайтесь без лишней суеты.</p>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="/new" data-link>+ Подать объявление</a>
-              <button type="button" class="btn btn-ai-soft" data-open-ai><span class="ai-spark">✦</span> Подобрать с AI</button>
-              <a class="btn" href="/pro" data-link><span class="pro-crown">👑</span> PRO-Магазин</a>
-              <button type="button" class="btn btn-ghost" data-open-designs>🎨 13 тем</button>
+              <a class="btn btn-primary" href="/new" data-link>+ Разместить объявление</a>
+              <button type="button" class="btn btn-ai-soft" data-open-ai><span class="ai-spark">✦</span> Подобрать с помощником</button>
+              <button type="button" class="btn btn-ghost" data-open-designs>🎨 Оформление</button>
             </div>
           </div>
           <div class="hero-bento">
@@ -268,12 +255,15 @@
               <div class="muted small">${state.total || 0} объявлений${f.city ? ' · ' + esc(f.city) : ''}${f.deal ? ' · ' + dealLabel(f.deal) : ''}</div>
             </div>
             <div class="chips" style="align-items:center">
+              <button type="button" class="chip mobile-filter-btn ${(f.city || f.min || f.max || f.deal || state.filtersOpen) ? 'active' : ''}" id="toggle-filters-btn">
+                Фильтры${(f.city || f.min || f.max || f.deal) ? ' •' : ''}
+              </button>
               <div class="view-switch" role="group" aria-label="Режим отображения">
-                <button type="button" class="${state.viewMode === 'map' ? '' : 'active'}" data-view-mode="grid">Плиткой</button>
-                <button type="button" class="${state.viewMode === 'map' ? 'active' : ''}" data-view-mode="map">🗺️ На карте РФ</button>
+                <button type="button" class="${state.viewMode === 'map' ? '' : 'active'}" data-view-mode="grid">Списком</button>
+                <button type="button" class="${state.viewMode === 'map' ? 'active' : ''}" data-view-mode="map">На карте</button>
               </div>
               <select class="chip" id="sort-select" style="height:34px">
-                <option value="new" ${f.sort === 'new' ? 'selected' : ''}>Сначала новые и VIP</option>
+                <option value="new" ${f.sort === 'new' ? 'selected' : ''}>Сначала свежие</option>
                 <option value="price-asc" ${f.sort === 'price-asc' ? 'selected' : ''}>Дешевле</option>
                 <option value="price-desc" ${f.sort === 'price-desc' ? 'selected' : ''}>Дороже</option>
                 <option value="views" ${f.sort === 'views' ? 'selected' : ''}>Популярные</option>
@@ -283,7 +273,7 @@
 
           ${state.viewMode === 'map' ? rfMapSection(state) : ''}
 
-          <form class="card card-pad" id="filter-form" style="margin-bottom:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <form class="card card-pad filter-collapsible ${(f.city || f.min || f.max || f.deal || state.filtersOpen) ? '' : 'is-collapsed'}" id="filter-form" style="margin-bottom:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
             <div class="field" style="flex:1;min-width:150px">${label('Город РФ', 'filter-city')}
               <select class="select" name="city" id="filter-city">
                 <option value="">Вся Россия</option>
@@ -386,51 +376,44 @@
               <div style="min-width:0">
                 <a href="/user/${esc(owner.id)}" data-link><b>${esc(owner.shopName || owner.name || 'Продавец')}</b></a>
                 <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0">${sellerStatusBadge(owner)}</div>
-                <div class="small muted">${owner.rating ? '★ ' + owner.rating + ' · ' + owner.reviews + ' отзывов' : 'Новый продавец'} · ${esc(owner.city || '')}</div>
+                <div class="small muted">${owner.rating ? '★ ' + owner.rating + ' · ' + owner.reviews + ' отзывов' : 'На площадке'} · ${esc(owner.city || '')}</div>
               </div>
             </div>
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
-              ${ad.status === 'active' ? (() => {
-                const curTier = getAdPromoTier(ad);
-                return curTier
-                  ? `<div style="padding:10px 12px;border-radius:12px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.35);color:#b45309;font-weight:700;font-size:13.5px;text-align:center">${curTier === 'vip' ? '👑 VIP Максимум ×10 активен' : curTier === 'turbo' ? '⚡ Турбо ×5 активно' : '★ Объявление в ТОПе просмотров'}</div>`
-                  : `<button type="button" class="btn" data-open-promo data-promo-ad-id="${esc(ad.id)}" data-promo-ad-title="${esc(ad.title)}" style="background:linear-gradient(135deg,#f59e0b,#db2777);color:#fff;border:none;font-weight:700">⚡ Ускорить продажу ×5–×10 (от 100 ₽)</button>`;
-              })() : ''}
               ${isMine ? `
+                ${ad.status === 'active' ? (() => {
+                  const curTier = getAdPromoTier(ad);
+                  return curTier
+                    ? `<div style="padding:10px 12px;border-radius:12px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:#b45309;font-weight:700;font-size:13.5px;text-align:center">${curTier === 'vip' ? '★ VIP продвижение активно' : curTier === 'turbo' ? '⚡ Турбо-продвижение активно' : '★ Объявление поднято в ленте'}</div>`
+                    : `<button type="button" class="btn" data-open-promo data-promo-ad-id="${esc(ad.id)}" data-promo-ad-title="${esc(ad.title)}">⚡ Поднять просмотры</button>`;
+                })() : ''}
                 ${ad.status === 'active' ? `<a class="btn btn-primary" href="/edit/${esc(ad.id)}" data-link>Редактировать</a>` : ''}
                 <a class="btn" href="/chats" data-link>Сообщения по объявлению</a>
-                <button type="button" class="btn" data-share-ad="${esc(ad.id)}" data-share-title="${esc(ad.title)}" data-share-price="${esc(ad.price)}">📤 Поделиться в Telegram / VK</button>
+                <button type="button" class="btn" data-share-ad="${esc(ad.id)}" data-share-title="${esc(ad.title)}" data-share-price="${esc(ad.price)}">Поделиться ссылкой</button>
                 ${ad.status === 'active'
                   ? `<button class="btn btn-danger" data-delete-ad="${esc(ad.id)}">${icons.trash} Снять с публикации</button>`
                   : ad.status === 'archived'
                     ? `<button class="btn btn-primary" data-restore-ad="${esc(ad.id)}">${icons.check} Вернуть в публикацию</button>`
                     : ''}
               ` : `
-                ${ad.status === 'active' && (ad.safeDeal || (ad.deals && ad.deals.delivery)) && ad.price > 0 ? `
-                  <button type="button" class="btn" data-safe-buy="${esc(ad.id)}" style="background:linear-gradient(135deg,#16a34a,#059669);color:#fff;border:none;font-weight:700">🛡️ Купить с доставкой (СБП / Мир)</button>
-                ` : ''}
                 <button class="btn btn-primary" data-start-chat="${esc(ad.id)}">${icons.chat} Написать продавцу</button>
-                ${ad.status === 'active' && ad.allowOffer !== false && ad.price > 0 ? `
-                  <button type="button" class="btn" data-offer-price="${esc(ad.id)}" style="font-weight:700">💰 Предложить свою цену</button>
+                ${ad.status === 'active' && (ad.safeDeal || (ad.deals && ad.deals.delivery)) && ad.price > 0 ? `
+                  <button type="button" class="btn" data-safe-buy="${esc(ad.id)}" style="border-color:rgba(22,163,74,.38);color:#15803d;font-weight:700">Купить с доставкой</button>
                 ` : ''}
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-                  <button class="btn" data-fav="${esc(ad.id)}">${icons.heart} ${ad.favorite ? 'В избранном' : 'Избранное'}</button>
-                  <button type="button" class="btn" data-share-ad="${esc(ad.id)}" data-share-title="${esc(ad.title)}" data-share-price="${esc(ad.price)}">📤 Поделиться</button>
+                  ${ad.status === 'active' && ad.allowOffer !== false && ad.price > 0
+                    ? `<button type="button" class="btn" data-offer-price="${esc(ad.id)}">Предложить цену</button>`
+                    : `<a class="btn" href="/user/${esc(owner.id)}" data-link>Профиль</a>`}
+                  <button class="btn" data-show-phone="${esc(owner.phone || '')}">Телефон</button>
                 </div>
-                <button type="button" class="btn btn-ai-soft" data-ai-analyze="${esc(ad.id)}"><span class="ai-spark">✦</span> Оценка цены и рисков от AI</button>
-                <a class="btn" href="/user/${esc(owner.id)}" data-link>${owner.isPro ? '👑 Открыть витрину магазина' : 'Профиль продавца'}</a>
-                <button class="btn btn-ghost" data-show-phone="${esc(owner.phone || '')}">Показать телефон РФ</button>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                  <button class="btn" data-fav="${esc(ad.id)}">${icons.heart} ${ad.favorite ? 'В избранном' : 'В избранное'}</button>
+                  <button type="button" class="btn" data-share-ad="${esc(ad.id)}" data-share-title="${esc(ad.title)}" data-share-price="${esc(ad.price)}">Поделиться</button>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-ai-analyze="${esc(ad.id)}" style="margin-top:2px"><span class="ai-spark">✦</span> Спросить помощника об объявлении</button>
               `}
             </div>
-            <p class="small muted" style="margin-top:12px">Для защиты средств используйте «Безопасную сделку CoffeeIT» через СБП НСПК — продавец получит оплату только после вашей проверки товара.</p>
-          </div>
-
-          <div class="card card-pad">
-            <div class="card-title">Гарантии и стандарты РФ</div>
-            <div class="deal-options">
-              <div class="deal-option"><span class="ic">⚡</span><div><b>СБП и карты «Мир»</b><div class="small muted">Мгновенное резервирование без скрытых комиссий иностранных систем.</div></div></div>
-              <div class="deal-option"><span class="ic">🧾</span><div><b>Прозрачность по 54-ФЗ / НПД</b><div class="small muted">Продавцы со значком ИНН РФ проверены по контрольному разряду ФНС.</div></div></div>
-            </div>
+            <p class="small muted" style="margin-top:12px">Не переводите предоплату на незнакомые реквизиты — проверяйте товар при встрече или оформляйте безопасную сделку с резервированием оплаты.</p>
           </div>
         </aside>
       </div>
@@ -458,17 +441,18 @@
 
       <form class="form" id="ad-form">
         ${!ad ? `
-        <div class="card card-pad" style="background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 10%,var(--card)),color-mix(in srgb,#8b5cf6 7%,var(--card)));border-color:color-mix(in srgb,var(--primary) 34%,var(--border))">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-            <div style="font-weight:800;font-size:15px"><span class="ai-spark">✦</span> Быстрый перенос объявления из текста за 3 секунды</div>
-            <button type="button" class="btn btn-sm" id="ai-import-sample">Подставить пример</button>
-          </div>
-          <p class="small muted" style="margin-bottom:10px">Скопируйте текст вашего объявления с любой старой доски или из Telegram — AI сам заполнит заголовок, цену в ₽, категорию, город РФ и состояние.</p>
+        <details class="ai-import-box">
+          <summary>
+            <span><span class="ai-spark">✦</span> Есть готовый текст объявления? Заполнить поля автоматически</span>
+            <span class="small muted">за 3 сек ▾</span>
+          </summary>
+          <p class="small muted" style="margin-bottom:10px">Вставьте текст объявления (например, из заметок или другой площадки) — заголовок, цена, категория и город подставятся сами.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input class="input" id="ai-raw-import" placeholder="Например: Продаю MacBook Air M2 256 ГБ в Казани, состояние отличное, полный комплект, 79 000 руб..." style="flex:1;min-width:220px"/>
-            <button type="button" class="btn btn-primary" id="ai-run-import">⚡ Распознать</button>
+            <input class="input" id="ai-raw-import" placeholder="Например: Продаю MacBook Air M2 256 ГБ в Казани, отличное состояние, 79 000 руб..." style="flex:1;min-width:220px"/>
+            <button type="button" class="btn btn-sm" id="ai-import-sample">Пример</button>
+            <button type="button" class="btn btn-primary btn-sm" id="ai-run-import">Заполнить</button>
           </div>
-        </div>` : ''}
+        </details>` : ''}
 
         <div class="card card-pad">
           <div class="card-title">Фотографии <span class="muted small">до 8 штук</span></div>
@@ -551,51 +535,50 @@
           </div>
         </div>
 
-        <div class="card card-pad">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-            <div class="card-title" style="margin:0">Выберите скорость продажи (оплата через СБП / «Мир»)</div>
-            <span class="small muted">Чек 54-ФЗ / НПД автоматически</span>
-          </div>
+        <details class="ai-import-box" ${v.promoTier ? 'open' : ''}>
+          <summary>
+            <span>Дополнительное продвижение (по желанию)</span>
+            <span class="small muted">${v.promoTier ? 'Выбрано платное поднятие' : 'Обычное размещение — 0 ₽ ▾'}</span>
+          </summary>
           <input type="hidden" id="f-promo-tier" name="promoTier" value="${esc(v.promoTier || '')}"/>
-          <div class="tariff-grid" id="form-tariff-grid">
+          <div class="tariff-grid" id="form-tariff-grid" style="margin-top:8px">
             <button type="button" class="tariff-card ${!v.promoTier ? 'active' : ''}" data-pick-tier="">
               <div style="font-weight:800;font-size:14.5px">Обычное размещение</div>
               <div style="font-size:20px;font-weight:900;color:var(--muted)">0 ₽</div>
-              <div class="small muted">Стандартный показ в общей ленте и поиске по городу.</div>
+              <div class="small muted">Бесплатный показ в общей ленте и поиске по городу.</div>
             </button>
             <button type="button" class="tariff-card ${v.promoTier === 'start' ? 'active' : ''}" data-pick-tier="start">
-              <div style="font-weight:800;font-size:14.5px">★ Старт ТОП (3 дня)</div>
+              <div style="font-weight:800;font-size:14.5px">★ Поднятие ТОП (3 дня)</div>
               <div style="font-size:20px;font-weight:900;color:var(--primary)">100 ₽</div>
-              <div class="small muted">Значок «★ ТОП» и поднятие выше обычных объявлений.</div>
+              <div class="small muted">Значок «★ ТОП» и показ выше обычных объявлений.</div>
             </button>
             <button type="button" class="tariff-card ${v.promoTier === 'turbo' ? 'active' : ''}" data-pick-tier="turbo">
-              <span class="tariff-hit">ХИТ ×5</span>
-              <div style="font-weight:800;font-size:14.5px">⚡ Турбо ×5 (7 дней)</div>
+              <div style="font-weight:800;font-size:14.5px">⚡ Турбо (7 дней)</div>
               <div style="font-size:20px;font-weight:900;color:var(--primary)">249 ₽</div>
-              <div class="small muted">Золотая рамка, показ в Сторис и до 5 раз больше звонков.</div>
+              <div class="small muted">Выделенная карточка и до 5 раз больше просмотров.</div>
             </button>
           </div>
           <div style="margin-top:10px">
             <button type="button" class="tariff-card ${v.promoTier === 'vip' ? 'active' : ''}" data-pick-tier="vip" style="width:100%;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
               <div>
-                <div style="font-weight:800;font-size:15px">👑 VIP Максимум ×10 (14 дней) + Витрина</div>
-                <div class="small muted">Закреп №1 в категории, VIP-корона, автоподнятие каждый день и анонс в Telegram.</div>
+                <div style="font-weight:800;font-size:15px">★ VIP-размещение (14 дней)</div>
+                <div class="small muted">Приоритет в категории и ежедневное автоподнятие.</div>
               </div>
-              <div style="font-size:22px;font-weight:900;color:#7c3aed">490 ₽</div>
+              <div style="font-size:22px;font-weight:900;color:var(--primary)">490 ₽</div>
             </button>
           </div>
           <div id="f-promote-methods" style="display:${v.promoTier ? 'flex' : 'none'};flex-direction:column;gap:8px;margin-top:12px;padding:12px;border-radius:12px;background:var(--bg2)">
-            <div class="small muted">Способ оплаты в рублях РФ:</div>
+            <div class="small muted">Способ оплаты:</div>
             <div style="display:flex;gap:14px;flex-wrap:wrap">
               <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;font-weight:600">
-                <input type="radio" name="promoMethod" value="sbp" checked/> ⚡ СБП НСПК (QR / приложение банка)
+                <input type="radio" name="promoMethod" value="sbp" checked/> ⚡ СБП (QR / банк)
               </label>
               <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13.5px;font-weight:600">
                 <input type="radio" name="promoMethod" value="card"/> 💳 Карта «Мир» / СберPay / Т-Pay
               </label>
             </div>
           </div>
-        </div>
+        </details>
 
         <div class="actions">
           <button class="btn btn-primary" type="submit">${ad ? 'Сохранить изменения' : 'Опубликовать объявление'}</button>
@@ -718,12 +701,12 @@
     </div>`;
   }
 
-  /* ---------------- профиль и витрина PRO-магазина ---------------- */
+  /* ---------------- профиль продавца ---------------- */
   function profile(state) {
     const u = state.profile;
     if (!u) return notFound();
     const isMe = state.me && state.me.id === u.id;
-    const isProShop = !!(u.isPro || u.shopName);
+    const isProShop = !!(u.isPro && u.shopName);
     return `
     <div class="container">
       ${isProShop ? `
@@ -732,17 +715,16 @@
             <div class="avatar lg" style="background:rgba(255,255,255,.16);color:#fff;border:2px solid rgba(251,191,36,.65)">${esc(initials(u.shopName || u.name))}</div>
             <div style="flex:1;min-width:220px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-                <span class="pill" style="background:linear-gradient(135deg,#f59e0b,#db2777);color:#fff;font-weight:800">👑 Официальная PRO-Витрина</span>
-                ${u.innVerified ? `<span class="pill" style="background:rgba(22,163,74,.28);color:#86efac;border:1px solid rgba(134,239,172,.35)">✓ ИНН ФНС РФ подтверждён${u.inn ? ' (' + esc(u.inn) + ')' : ''}</span>` : ''}
-                ${u.sellerType === 'self_employed' ? '<span class="pill" style="background:rgba(255,255,255,.14);color:#fff">Самозанятый (НПД · 54-ФЗ)</span>' : u.sellerType === 'company' ? '<span class="pill" style="background:rgba(255,255,255,.14);color:#fff">ИП / Юрлицо РФ</span>' : ''}
+                <span class="pill" style="background:rgba(255,255,255,.18);color:#fff;font-weight:700">Витрина продавца</span>
+                ${u.innVerified ? `<span class="pill" style="background:rgba(22,163,74,.28);color:#86efac;border:1px solid rgba(134,239,172,.35)">✓ ИНН подтверждён</span>` : ''}
               </div>
               <div style="font-size:24px;font-weight:900;line-height:1.2">${esc(u.shopName || u.name)}</div>
               <div class="small muted" style="margin-top:4px">
-                📍 ${esc(u.city || 'Россия')}${u.shopHours ? ' · 🕒 ' + esc(u.shopHours) : ''} · ${u.rating ? '★ ' + u.rating + ' (' + u.reviews + ' отзывов)' : 'Проверенный продавец'}
+                📍 ${esc(u.city || 'Россия')}${u.shopHours ? ' · 🕒 ' + esc(u.shopHours) : ''} · ${u.rating ? '★ ' + u.rating + ' (' + u.reviews + ' отзывов)' : 'На площадке'}
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              ${isMe ? `<a class="btn btn-sm" href="/me" data-link style="background:#fff;color:#111;border:none">Управление витриной</a>` : (state.me ? `<button class="btn btn-sm" data-review="${esc(u.id)}" style="background:#fff;color:#111;border:none">★ Оставить отзыв</button>` : '')}
+              ${isMe ? `<a class="btn btn-sm" href="/me?tab=pro" data-link style="background:#fff;color:#111;border:none">Настроить витрину</a>` : (state.me ? `<button class="btn btn-sm" data-review="${esc(u.id)}" style="background:#fff;color:#111;border:none">★ Оставить отзыв</button>` : '')}
             </div>
           </div>
           ${u.about ? `<p style="margin-top:14px;font-size:14px;line-height:1.5;opacity:.92;max-width:780px">${esc(u.about)}</p>` : ''}
@@ -759,12 +741,12 @@
             <div class="small muted">${esc(u.city || '')} · на сайте с ${new Date(u.createdAt).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}</div>
             <div class="small">${u.rating ? '★ ' + u.rating + ' · ' + u.reviews + ' отзывов' : 'Пока нет отзывов'}</div>
           </div>
-          ${isMe ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="/pro" data-link>👑 Открыть PRO-Витрину</a><a class="btn btn-sm" href="/me" data-link>Настройки</a></div>` : (state.me ? `<button class="btn" data-review="${esc(u.id)}">Оставить отзыв</button>` : '')}
+          ${isMe ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-sm" href="/me" data-link>Личный кабинет</a><a class="btn btn-sm" href="/my" data-link>Мои объявления</a></div>` : (state.me ? `<button class="btn" data-review="${esc(u.id)}">Оставить отзыв</button>` : '')}
         </div>
         ${u.about ? `<div class="card card-pad" style="margin-top:14px"><div class="card-title">О продавце</div><p>${esc(u.about)}</p></div>` : ''}
       `}
 
-      <h2 style="margin:24px 0 12px;font-size:20px">Активные предложения продавца (${(state.userAds || []).length})</h2>
+      <h2 style="margin:24px 0 12px;font-size:20px">Объявления продавца (${(state.userAds || []).length})</h2>
       ${(state.userAds || []).length ? `<div class="grid">${state.userAds.map((a, idx) => adCard(a, { index: idx })).join('')}</div>` : `<div class="empty">Объявлений пока нет.</div>`}
 
       ${(state.reviewsList || []).length ? `<h2 style="margin:24px 0 12px;font-size:20px">Отзывы покупателей</h2>
@@ -778,173 +760,168 @@
 
   function settings(state) {
     const u = state.me;
-    if (!u) return loginRequired('Войдите, чтобы изменить профиль.');
+    if (!u) return loginRequired('Войдите, чтобы открыть личный кабинет.');
+    const canSeePro = !!state.canSeePro;
+    const rawTab = state.cabinetTab || 'profile';
+    const activeTab = (rawTab === 'pro' && !canSeePro) ? 'profile' : rawTab;
     const refCode = 'CIT-' + String(u.id || 'USER').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(-5);
+    const isPro = !!u.isPro;
+
     return `
     <div class="container">
       <div class="page-head">
         <div>
-          <div class="page-title">Личный кабинет и статус продавца РФ</div>
-          <div class="muted small">Управление профилем, верификацией ИНН ФНС РФ, PRO-витриной и бонусным счётом</div>
+          <div class="page-title">Личный кабинет</div>
+          <div class="muted small">${esc(u.name)} · управление профилем и объявлениями</div>
         </div>
-        <a class="btn btn-primary btn-sm" href="/pro" data-link><span class="pro-crown">👑</span> PRO-Магазин</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn btn-sm" href="/my" data-link>Мои объявления</a>
+          <a class="btn btn-sm" href="/user/${esc(u.id)}" data-link>Публичный профиль</a>
+        </div>
       </div>
 
-      <form class="form" id="profile-form">
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
-          <div class="card-title" style="margin:0">Основные данные</div>
-          <div class="field">${label('Имя или название профиля', 'p-name')}<input class="input" name="name" id="p-name" value="${esc(u.name)}" required/></div>
-          <div class="row">
-            <div class="field">${label('Телефон РФ (+7)', 'p-phone')}<input class="input" name="phone" id="p-phone" value="${esc(u.phone)}" required/></div>
-            <div class="field">${label('Город, посёлок или село РФ', 'p-city')}<input class="input" name="city" id="p-city" list="ru-places-profile" placeholder="Город, посёлок или село" value="${esc(u.city || '')}"/>${ruPlacesDatalist(null, 'ru-places-profile')}</div>
-          </div>
-          <div class="field">${label('О себе / условия доставки и гарантии', 'p-about')}<textarea class="textarea" name="about" id="p-about" maxlength="500">${esc(u.about || '')}</textarea></div>
-        </div>
+      <div class="cab-tabs" role="tablist" aria-label="Разделы личного кабинета">
+        <button type="button" class="cab-tab ${activeTab === 'profile' ? 'active' : ''}" data-cab-tab="profile">Профиль</button>
+        <button type="button" class="cab-tab ${activeTab === 'promos' ? 'active' : ''}" data-cab-tab="promos">Продвижение и бонусы</button>
+        ${canSeePro ? `<button type="button" class="cab-tab ${activeTab === 'pro' ? 'active' : ''}" data-cab-tab="pro">💼 Бизнес (PRO)</button>` : ''}
+      </div>
 
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <div class="card-title" style="margin:0">🇷🇺 Правовой статус продавца в РФ и витрина</div>
-            ${u.innVerified ? '<span class="pill green">✓ ИНН проверен по алгоритму ФНС РФ</span>' : '<span class="pill">Повышает доверие покупателей в 2,4 раза</span>'}
-          </div>
-          <div class="row">
-            <div class="field">
-              <label for="p-seller-type">Статус продавца</label>
-              <select class="select" name="sellerType" id="p-seller-type">
-                <option value="private" ${(!u.sellerType || u.sellerType === 'private') ? 'selected' : ''}>Частное лицо (продажа личных вещей)</option>
-                <option value="self_employed" ${u.sellerType === 'self_employed' ? 'selected' : ''}>Самозанятый (плательщик НПД ФНС РФ)</option>
-                <option value="company" ${u.sellerType === 'company' ? 'selected' : ''}>ИП / ООО (Юридическое лицо РФ)</option>
-              </select>
+      ${activeTab === 'profile' ? `
+      <div class="cab-pane">
+        <form class="form" id="profile-form">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
+            <div class="card-title" style="margin:0">Основные данные</div>
+            <div class="field">${label('Имя', 'p-name')}<input class="input" name="name" id="p-name" value="${esc(u.name)}" required/></div>
+            <div class="row">
+              <div class="field">${label('Телефон (+7)', 'p-phone')}<input class="input" name="phone" id="p-phone" value="${esc(u.phone)}" required/></div>
+              <div class="field">${label('Город или населённый пункт', 'p-city')}<input class="input" name="city" id="p-city" list="ru-places-profile" placeholder="Город, посёлок или село" value="${esc(u.city || '')}"/>${ruPlacesDatalist(null, 'ru-places-profile')}</div>
             </div>
-            <div class="field">
-              <label for="p-inn">ИНН РФ (10 или 12 цифр)</label>
-              <div style="display:flex;gap:8px">
-                <input class="input" name="inn" id="p-inn" inputmode="numeric" maxlength="12" placeholder="Например: 500100732259" value="${esc(u.inn || '')}"/>
-                <button type="button" class="btn btn-sm" id="btn-verify-inn" style="height:42px;flex-shrink:0">Проверить ИНН</button>
+            <div class="field">${label('О себе (по желанию)', 'p-about')}<textarea class="textarea" name="about" id="p-about" maxlength="500" placeholder="Например: отвечаю в чате быстро, возможна отправка СДЭК или Яндекс Доставкой">${esc(u.about || '')}</textarea></div>
+          </div>
+
+          <details class="ai-import-box" ${u.inn || (u.sellerType && u.sellerType !== 'private') ? 'open' : ''}>
+            <summary>
+              <span>Подтверждение статуса самозанятого / ИНН (по желанию)</span>
+              <span class="small muted">${u.innVerified ? '✓ Проверено' : 'Открыть ▾'}</span>
+            </summary>
+            <div class="row" style="margin-top:8px">
+              <div class="field">
+                <label for="p-seller-type">Статус продавца</label>
+                <select class="select" name="sellerType" id="p-seller-type">
+                  <option value="private" ${(!u.sellerType || u.sellerType === 'private') ? 'selected' : ''}>Частное лицо</option>
+                  <option value="self_employed" ${u.sellerType === 'self_employed' ? 'selected' : ''}>Самозанятый (НПД)</option>
+                  <option value="company" ${u.sellerType === 'company' ? 'selected' : ''}>ИП / Организация</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="p-inn">ИНН РФ (10 или 12 цифр)</label>
+                <div style="display:flex;gap:8px">
+                  <input class="input" name="inn" id="p-inn" inputmode="numeric" maxlength="12" placeholder="Например: 500100732259" value="${esc(u.inn || '')}"/>
+                  <button type="button" class="btn btn-sm" id="btn-verify-inn" style="height:42px;flex-shrink:0">Проверить</button>
+                </div>
               </div>
             </div>
+          </details>
+
+          <div class="actions">
+            <button class="btn btn-primary" type="submit">Сохранить изменения</button>
           </div>
+        </form>
+      </div>` : ''}
+
+      ${activeTab === 'promos' ? `
+      <div class="cab-pane" style="max-width:760px;display:flex;flex-direction:column;gap:16px">
+        <div class="card card-pad">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div>
+              <div class="card-title" style="margin:0">Продвижение объявлений</div>
+              <div class="small muted">Поднимите объявление в ленте, если нужно продать быстрее</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-open-promo>⚡ Поднять объявление</button>
+          </div>
+          <div id="me-promos-list" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+
+        <div class="card card-pad">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <div>
+              <div class="card-title" style="margin:0">Бонусы за приглашение друзей</div>
+              <div class="small muted">Поделитесь ссылкой с другом — начислим по <b>250 бонусных ₽</b> на продвижение</div>
+            </div>
+            <span class="pill green" id="me-bonus-pill" style="font-size:13px;font-weight:700">Баланс: 250 бонусных ₽</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border)">
+            <code style="font-size:15px;font-weight:800" id="me-ref-code">${esc(refCode)}</code>
+            <span class="small muted" style="flex:1;min-width:160px">Персональный код приглашения</span>
+            <button type="button" class="btn btn-sm" id="btn-copy-ref" data-ref-code="${esc(refCode)}">Скопировать ссылку</button>
+          </div>
+        </div>
+      </div>` : ''}
+
+      ${activeTab === 'pro' && canSeePro ? `
+      <div class="cab-pane" style="max-width:860px;display:flex;flex-direction:column;gap:18px">
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px;border-color:color-mix(in srgb,var(--primary) 35%,var(--border))">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <div style="font-size:19px;font-weight:800">💼 Кабинет регулярного продавца (PRO)</div>
+              <div class="small muted">Раздел открыт для вас, так как вы уже пользовались продвижением на CoffeeIT</div>
+            </div>
+            ${isPro
+              ? `<span class="pill green" style="font-weight:700">✓ Подписка PRO активна</span>`
+              : `<button type="button" class="btn btn-primary btn-sm" data-activate-pro>Подключить PRO — 1 490 ₽ / мес</button>`}
+          </div>
+          <p class="small muted" style="margin:0">Для тех, кто продаёт регулярно: персональная витрина с названием и графиком работы, ежедневное автоподнятие объявлений и 0% комиссии с продаж.</p>
+        </div>
+
+        <form class="form" id="pro-shop-form" style="max-width:none">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
+            <div class="card-title" style="margin:0">Настройка витрины продавца</div>
+            <div class="row">
+              <div class="field">${label('Название витрины или мастерской', 'p-shop-name')}<input class="input" name="shopName" id="p-shop-name" placeholder="Например: Мастерская уюта / Техника с гарантией" value="${esc(u.shopName || '')}"/></div>
+              <div class="field">${label('Часы ответа и приёма заказов', 'p-shop-hours')}<input class="input" name="shopHours" id="p-shop-hours" placeholder="Ежедневно 10:00–21:00" value="${esc(u.shopHours || '')}"/></div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary btn-sm" type="submit">Сохранить витрину</button>
+              ${isPro && u.shopName ? `<a class="btn btn-sm" href="/user/${esc(u.id)}" data-link>Посмотреть витрину</a>` : ''}
+            </div>
+          </div>
+        </form>
+
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
+          <div class="card-title" style="margin:0">Калькулятор экономии при регулярных продажах</div>
           <div class="row">
-            <div class="field">${label('Название PRO-Магазина (для витрины)', 'p-shop-name')}<input class="input" name="shopName" id="p-shop-name" placeholder="Например: Apple Store МСК / Мастерская Уюта" value="${esc(u.shopName || '')}"/></div>
-            <div class="field">${label('Часы работы / приёма заказов', 'p-shop-hours')}<input class="input" name="shopHours" id="p-shop-hours" placeholder="Ежедневно 10:00–21:00" value="${esc(u.shopHours || '')}"/></div>
+            <div class="field">
+              <div style="display:flex;justify-content:space-between">
+                <label for="calc-deals">Продаж в месяц</label>
+                <b id="calc-deals-val" style="color:var(--primary)">25 сделок</b>
+              </div>
+              <input type="range" id="calc-deals" min="5" max="150" step="5" value="25" style="accent-color:var(--primary)"/>
+            </div>
+            <div class="field">
+              <div style="display:flex;justify-content:space-between">
+                <label for="calc-check">Средний чек</label>
+                <b id="calc-check-val" style="color:var(--primary)">18 000 ₽</b>
+              </div>
+              <input type="range" id="calc-check" min="2000" max="100000" step="2000" value="18000" style="accent-color:var(--primary)"/>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border)">
+            <div>
+              <div class="small muted">Оборот за год</div>
+              <div id="calc-year-turn" style="font-size:18px;font-weight:800">5 400 000 ₽</div>
+            </div>
+            <div>
+              <div class="small muted">Экономия без комиссий с продаж</div>
+              <div id="calc-year-save" style="font-size:18px;font-weight:800;color:#16a34a">+360 120 ₽</div>
+            </div>
           </div>
         </div>
-
-        <div class="actions"><button class="btn btn-primary" type="submit">Сохранить профиль</button>
-          <a class="btn" href="/user/${esc(u.id)}" data-link>${u.isPro || u.shopName ? '👑 Открыть мою витрину' : 'Мой публичный профиль'}</a>
-          <a class="btn" href="/my" data-link>Мои объявления</a>
-        </div>
-      </form>
-
-      <div class="card card-pad" style="margin-top:18px;max-width:760px">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-          <div>
-            <div class="card-title" style="margin:0">🎁 Бонусный счёт и Реферальная программа</div>
-            <div class="small muted">Пригласите продавца по коду — оба получите по <b>250 бонусных ₽</b> на Турбо-продвижение</div>
-          </div>
-          <span class="pill green" id="me-bonus-pill" style="font-size:13.5px;font-weight:800">Баланс: 250 бонусных ₽</span>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border)">
-          <code style="font-size:15px;font-weight:800" id="me-ref-code">${esc(refCode)}</code>
-          <span class="small muted" style="flex:1;min-width:160px">Ваш персональный промокод для друзей и Telegram-каналов</span>
-          <button type="button" class="btn btn-sm btn-primary" id="btn-copy-ref" data-ref-code="${esc(refCode)}">Скопировать ссылку</button>
-        </div>
-      </div>
-
-      <div class="card card-pad" style="margin-top:18px;max-width:760px">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-          <div class="card-title" style="margin:0">Активные пакеты продвижения и PRO</div>
-          <button type="button" class="btn btn-sm" data-open-promo style="background:linear-gradient(135deg,#f59e0b,#db2777);color:#fff;border:none;font-weight:700">⚡ Подключить Турбо / VIP</button>
-        </div>
-        <div id="me-promos-list" style="display:flex;flex-direction:column;gap:8px"></div>
-      </div>
+      </div>` : ''}
     </div>`;
   }
 
-  /* ---------------- страница CoffeeIT Бизнес & PRO-Магазины (/pro) ---------------- */
   function proPage(state) {
-    const me = state.me;
-    const isPro = !!(me && me.isPro);
-    return `
-    <div class="container">
-      <div class="pro-shop-hero">
-        <div style="max-width:760px;display:flex;flex-direction:column;gap:12px">
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <span class="pill" style="background:rgba(255,255,255,.16);color:#fff">🇷🇺 Для самозанятых, ИП, магазинов и частных мастеров РФ</span>
-            <span class="pill" style="background:rgba(22,163,74,.32);color:#bbf7d0">0% комиссии с продаж</span>
-          </div>
-          <h1 style="font-size:32px;line-height:1.15;font-weight:900">Откройте PRO-Магазин на CoffeeIT и продавайте без переплат за клики</h1>
-          <p style="font-size:15.5px;opacity:.92">На старых классифайдах продавцы тратят по 15 000 – 50 000 ₽ в месяц только за показы. В CoffeeIT вы получаете собственную брендированную витрину, безлимит объявлений, проверку ИНН ФНС РФ и СБП-сделки за фиксированные <b>1 490 ₽ в месяц</b>.</p>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
-            ${isPro
-              ? `<a class="btn" href="/user/${esc(me.id)}" data-link style="background:#22c55e;color:#fff;border:none;font-weight:800">✓ Ваша PRO-Витрина активна — открыть</a>`
-              : `<button type="button" class="btn" data-activate-pro style="background:linear-gradient(135deg,#f59e0b,#db2777);color:#fff;border:none;font-weight:800;padding:0 22px">👑 Подключить PRO-Магазин — 1 490 ₽ / мес</button>`}
-            <a class="btn" href="/new" data-link style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.25)">+ Выложить товар бесплатно</a>
-          </div>
-        </div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:20px;margin-bottom:24px" class="auth-grid">
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
-          <div class="card-title" style="font-size:18px;margin:0">📊 Калькулятор выгоды продавца в РФ</div>
-          <p class="small muted">Посчитайте, сколько вы экономите и зарабатываете на CoffeeIT по сравнению с платой за каждый просмотр и комиссией 7–11%:</p>
-          <div class="field">
-            <div style="display:flex;justify-content:space-between">
-              <label for="calc-deals">Продаж в месяц</label>
-              <b id="calc-deals-val" style="color:var(--primary)">25 сделок</b>
-            </div>
-            <input type="range" id="calc-deals" min="5" max="150" step="5" value="25" style="accent-color:var(--primary)"/>
-          </div>
-          <div class="field">
-            <div style="display:flex;justify-content:space-between">
-              <label for="calc-check">Средний чек товара / услуги</label>
-              <b id="calc-check-val" style="color:var(--primary)">18 000 ₽</b>
-            </div>
-            <input type="range" id="calc-check" min="2000" max="100000" step="2000" value="18000" style="accent-color:var(--primary)"/>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px;border-radius:14px;background:var(--bg2);border:1px solid var(--border)">
-            <div>
-              <div class="small muted">Ваш оборот за год</div>
-              <div id="calc-year-turn" style="font-size:20px;font-weight:900">5 400 000 ₽</div>
-            </div>
-            <div>
-              <div class="small muted">Экономия на комиссиях за год</div>
-              <div id="calc-year-save" style="font-size:20px;font-weight:900;color:#16a34a">+360 120 ₽</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
-          <div class="card-title" style="font-size:18px;margin:0">Что входит в PRO-Магазин (1 490 ₽/мес)</div>
-          <div class="deal-options">
-            <div class="deal-option"><span class="ic">👑</span><div><b>Брендированная витрина магазина</b><div class="small muted">Обложка, график работы, прямой каталог ваших товаров и бейдж PRO.</div></div></div>
-            <div class="deal-option"><span class="ic">🇷🇺</span><div><b>Верификация ИНН ФНС РФ (НПД / ИП / ООО)</b><div class="small muted">Официальный зелёный значок проверенного налогоплательщика РФ.</div></div></div>
-            <div class="deal-option"><span class="ic">⚡</span><div><b>Ежедневное автоподнятие и СБП-сделки</b><div class="small muted">Ваши товары всегда выше в поиске + доставка СДЭК, Яндекс и Почтой РФ.</div></div></div>
-          </div>
-        </div>
-      </div>
-
-      <h2 style="font-size:21px;margin:8px 0 14px">Разовые пакеты ускорения продаж (СБП НСПК / Карта «Мир»)</h2>
-      <div class="tariff-grid" style="margin-bottom:20px">
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:10px">
-          <span class="pill gold" style="align-self:flex-start">★ Старт · 3 дня</span>
-          <div style="font-size:26px;font-weight:900">100 ₽</div>
-          <p class="small muted" style="flex:1">Поднятие объявления в верх ленты и золотой значок «★ ТОП» на 3 дня.</p>
-          <button type="button" class="btn btn-sm" data-open-promo data-promo-tier="start">Выбрать Старт — 100 ₽</button>
-        </div>
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:10px;border-color:var(--primary)">
-          <span class="pill" style="align-self:flex-start;background:linear-gradient(135deg,#f97316,#db2777);color:#fff">⚡ ХИТ ПРОДАЖ · 7 дней</span>
-          <div style="font-size:26px;font-weight:900;color:var(--primary)">249 ₽</div>
-          <p class="small muted" style="flex:1">Турбо ×5 просмотров, выделенная рамка карточки и попадание в блок «Живые Сторис».</p>
-          <button type="button" class="btn btn-primary btn-sm" data-open-promo data-promo-tier="turbo">Подключить Турбо — 249 ₽</button>
-        </div>
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:10px;border-color:rgba(124,58,237,.5)">
-          <span class="pill" style="align-self:flex-start;background:linear-gradient(135deg,#7c3aed,#c026d3);color:#fff">👑 VIP Максимум · 14 дней</span>
-          <div style="font-size:26px;font-weight:900;color:#7c3aed">490 ₽</div>
-          <p class="small muted" style="flex:1">Приоритет №1 в поиске и категории, корона VIP ×10, ежедневное автоподнятие + анонс.</p>
-          <button type="button" class="btn btn-sm" data-open-promo data-promo-tier="vip" style="border-color:#7c3aed;color:#7c3aed;font-weight:700">Подключить VIP — 490 ₽</button>
-        </div>
-      </div>
-    </div>`;
+    return settings(Object.assign({}, state, { cabinetTab: state.canSeePro ? 'pro' : 'profile' }));
   }
 
   function myAds(state) {

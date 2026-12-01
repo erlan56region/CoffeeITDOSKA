@@ -699,9 +699,8 @@ html[data-theme="dark"] .ad-fav{background:rgba(24,24,27,.72) !important}
 
 .ai-spark{
   display:inline-block;
-  background:linear-gradient(135deg,var(--primary),#8b5cf6,#ec4899);
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-  font-weight:900;animation:aiSpinGlow 3.6s ease-in-out infinite;
+  color:var(--primary);
+  font-weight:900;
 }
 .btn-ai-head,.btn-ai-soft{
   border-color:color-mix(in srgb,var(--primary) 34%,var(--border));
@@ -1076,7 +1075,7 @@ body.overlay-open{
   color:#b45309;
 }
 html[data-theme="dark"] .btn-pro-head:hover{color:#fbbf24}
-.pro-crown{display:inline-block;animation:crownFloat 2.8s ease-in-out infinite}
+.pro-crown{display:inline-block}
 
 /* Премиум-карточки объявлений: Турбо и VIP + маркировка РФ */
 .ad-card.tier-turbo{
@@ -1150,15 +1149,9 @@ html[data-theme="dark"] .pro-mini-pill{color:#fbbf24}
   transition:transform .2s cubic-bezier(.34,1.56,.64,1),background-color .18s ease,color .18s ease;
   z-index:3;
 }
-.rf-pin::before{
-  content:"";position:absolute;inset:-4px;border-radius:999px;
-  border:2px solid var(--primary);opacity:0;
-  animation:pinPulse 2.4s cubic-bezier(.22,1,.36,1) infinite;
-  pointer-events:none;
-}
 .rf-pin:hover,.rf-pin.active{
   background:var(--primary);color:#fff;
-  transform:translate(-50%,-54%) scale(1.07);
+  transform:translate(-50%,-54%) scale(1.06);
   z-index:6;
 }
 .rf-pin-count{
@@ -1253,4 +1246,50 @@ html[data-theme="dark"] .pro-mini-pill{color:#fbbf24}
 .msg.mine.offer-msg{
   border-left-color:rgba(255,255,255,.75);
 }
+
+/* Вкладки личного кабинета (/me) — чистая навигация без перегруза */
+.cab-tabs{
+  display:inline-flex;gap:4px;padding:4px;border-radius:14px;
+  background:var(--bg2);border:1px solid var(--border);
+  margin-bottom:20px;max-width:100%;overflow-x:auto;scrollbar-width:none;
+}
+.cab-tabs::-webkit-scrollbar{display:none}
+.cab-tab{
+  height:38px;padding:0 16px;border-radius:10px;
+  font-size:13.8px;font-weight:700;color:var(--muted);white-space:nowrap;
+  display:inline-flex;align-items:center;gap:6px;
+  transition:background-color .18s ease,color .18s ease,box-shadow .18s ease;
+}
+.cab-tab:hover{color:var(--text)}
+.cab-tab.active{
+  background:var(--card);color:var(--text);
+  box-shadow:0 2px 8px rgba(0,0,0,.06);
+}
+.cab-pane{
+  animation:pageFadeUp .2s cubic-bezier(.22,1,.36,1) both;
+}
+
+/* Мобильное сворачивание фильтров, чтобы сразу были видны объявления */
+.mobile-filter-btn{display:none}
+@media (max-width:640px){
+  .mobile-filter-btn{
+    display:inline-flex;
+  }
+  .filter-collapsible.is-collapsed{
+    display:none !important;
+  }
+}
+
+/* Аккуратная раскрывашка AI-переноса в форме объявления */
+details.ai-import-box{
+  border:1px solid var(--border);border-radius:var(--radius);
+  background:var(--card);padding:13px 16px;
+}
+details.ai-import-box > summary{
+  list-style:none;cursor:pointer;font-weight:700;font-size:14px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+details.ai-import-box > summary::-webkit-details-marker{display:none}
+details.ai-import-box[open] > summary{margin-bottom:10px}
+
 

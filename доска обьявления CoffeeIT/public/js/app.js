@@ -30,10 +30,15 @@
 
   const state = {
     me: null,
+    counts: {},
     meta: null,
     filters: {},
+    filtersOpen: false,
+    lastHomeSig: null,
+    cabinetTab: 'profile',
     viewMode: 'grid',
     ads: [],
+    myAds: [],
     total: 0,
     loading: false,
     photos: [],
@@ -94,12 +99,22 @@
 
   /* ---------------- данные ---------------- */
 
-  async function loadMe() {
+  let meLoaded = false;
+  async function loadMe(force) {
+    if (meLoaded && !force) return state.me;
     try {
       const r = await API.get('/api/me');
       state.me = r.user;
-      renderUserSlot(r.counts);
-    } catch (e) { state.me = null; }
+      state.counts = r.counts || {};
+      meLoaded = true;
+      renderUserSlot(state.counts);
+    } catch (e) {
+      state.me = null;
+      state.counts = {};
+      meLoaded = true;
+      renderUserSlot({});
+    }
+    return state.me;
   }
 
   async function loadMeta() {
@@ -111,11 +126,12 @@
   let userMenuDocBound = false;
   function renderUserSlot(counts) {
     const slot = $('#user-slot');
+    if (!slot) return;
     if (!state.me) {
       slot.innerHTML = `<a class="btn btn-ghost btn-sm" href="/auth" data-link>Войти</a>`;
       return;
     }
-    const c = counts || {};
+    const c = counts || state.counts || {};
     slot.innerHTML = `
       <div style="position:relative">
         <button class="icon-btn" id="user-menu-btn" title="${esc(state.me.name)}">
@@ -127,12 +143,12 @@
             <div style="font-weight:700">${esc(state.me.name)}</div>
             <div class="small muted">${esc(state.me.phone)}</div>
           </div>
-          <a class="side-link" href="/user/${esc(state.me.id)}" data-link>${state.me.isPro ? '👑 Моя PRO-Витрина' : 'Мой профиль'}</a>
-          <a class="side-link" href="/pro" data-link style="color:var(--primary);font-weight:700">👑 PRO-Магазин и тарифы</a>
+          <a class="side-link" href="/me" data-link>Личный кабинет</a>
           <a class="side-link" href="/my" data-link>Мои объявления ${c.ads ? `<span class="muted small">${c.ads}</span>` : ''}</a>
           <a class="side-link" href="/chats" data-link>Сообщения ${c.chats ? `<span class="muted small">${c.chats}</span>` : ''}</a>
           <a class="side-link" href="/deals" data-link>Сделки ${c.deals ? `<span class="muted small">${c.deals}</span>` : ''}</a>
           <a class="side-link" href="/favorites" data-link>Избранное ${c.favorites ? `<span class="muted small">${c.favorites}</span>` : ''}</a>
+          <a class="side-link" href="/user/${esc(state.me.id)}" data-link>Публичный профиль</a>
           <a class="side-link" href="/new" data-link>+ Разместить</a>
           <button class="side-link" id="logout-btn" style="width:100%;color:var(--red)">Выйти</button>
         </div>
@@ -150,9 +166,10 @@
     $('#logout-btn').onclick = async () => {
       await API.post('/api/auth/logout');
       state.me = null;
+      state.counts = {};
       if (es) { es.close(); es = null; }
       toast('Вы вышли из аккаунта');
-      await loadMe();
+      await loadMe(true);
       render();
     };
   }
@@ -206,8 +223,9 @@
     }
 
     try {
-      await loadMe();
-      await loadMeta();
+      if (!meLoaded || !state.meta) {
+        await Promise.all([loadMe(), loadMeta()]);
+      }
 
       // Подсветка активной вкладки нижнего таб-бара
       $$('.mobile-tabbar .tab-item').forEach((a) => {
@@ -227,9 +245,13 @@
       else if (path === '/deals') res = await renderDeals();
       else if (path === '/favorites') res = await renderFavorites();
       else if (path === '/auth') res = renderAuth();
-      else if (path === '/me') res = await renderSettings();
+      else if (path === '/me') res = await renderSettings(params);
       else if (path === '/my') res = await renderMyAds();
-      else if (path === '/pro') res = renderPro();
+      else if (path === '/pro') {
+        const target = hasUnlockedPro() ? '/me?tab=pro' : '/me';
+        history.replaceState({}, '', toHref(target));
+        res = await renderSettings(new URLSearchParams(hasUnlockedPro() ? 'tab=pro' : ''));
+      }
       else if (path.startsWith('/user/')) res = await renderProfile(path.split('/')[2]);
       else app.innerHTML = Views.notFound();
 
@@ -252,7 +274,7 @@
 
   /* ---- главная ---- */
   async function renderHome(params) {
-    state.filters = {
+    const nextFilters = {
       q: params.get('q') || '',
       category: params.get('category') || '',
       city: params.get('city') || '',
@@ -263,15 +285,46 @@
       limit: 24,
       offset: 0,
     };
+    const sig = JSON.stringify(nextFilters);
+    state.filters = nextFilters;
+
+    // Если уже есть кешированная выдача по тем же фильтрам — рисуем за 0 мс без мигания скелетона
+    if (state.ads.length && state.lastHomeSig === sig) {
+      app.innerHTML = Views.home(Object.assign({}, state, { loading: false }));
+      bindHome();
+      API.get('/api/ads', state.filters).then((r) => {
+        if (appPath() !== '/' && appPath() !== '') return;
+        const changed = r.total !== state.total || (r.items && r.items.length !== state.ads.length) ||
+          (r.items && r.items[0] && state.ads[0] && r.items[0].id !== state.ads[0].id);
+        state.ads = r.items;
+        state.total = r.total;
+        if (changed) {
+          app.innerHTML = Views.home(Object.assign({}, state));
+          bindHome();
+        }
+      }).catch(() => {});
+      return;
+    }
+
     app.innerHTML = Views.home(Object.assign({}, state, { ads: [], total: 0, loading: true }));
     const r = await API.get('/api/ads', state.filters);
     state.ads = r.items;
     state.total = r.total;
+    state.lastHomeSig = sig;
     app.innerHTML = Views.home(Object.assign({}, state));
     bindHome();
   }
 
   function bindHome() {
+    const toggleFilters = $('#toggle-filters-btn');
+    const filterForm = $('#filter-form');
+    if (toggleFilters && filterForm) {
+      toggleFilters.onclick = () => {
+        state.filtersOpen = !filterForm.classList.contains('is-collapsed') ? false : true;
+        filterForm.classList.toggle('is-collapsed', !state.filtersOpen);
+        toggleFilters.classList.toggle('active', state.filtersOpen);
+      };
+    }
     $$('[data-view-mode]').forEach((btn) => {
       btn.onclick = () => {
         state.viewMode = btn.dataset.viewMode === 'map' ? 'map' : 'grid';
@@ -316,15 +369,14 @@
     bindFavButtons();
   }
 
-  /* ---- объявление ---- */
-  async function renderAd(adId) {
-    const r = await API.get('/api/ads/' + encodeURIComponent(adId));
-    app.innerHTML = Views.adPage({ ad: r.ad, similar: r.similar, me: state.me });
+  /* ---- объявление (мгновенный рендер из кеша + фоновая подгрузка похожих) ---- */
+  function bindAdInteractions() {
     bindFavButtons();
 
     $$('[data-thumb]').forEach((img) => {
       img.onclick = () => {
-        $('#main-img').src = img.dataset.thumb;
+        const mainImg = $('#main-img');
+        if (mainImg) mainImg.src = img.dataset.thumb;
         $$('[data-thumb]').forEach(i => i.classList.remove('active'));
         img.classList.add('active');
       };
@@ -335,6 +387,7 @@
       if (!(await confirmDialog('Снять объявление?', 'Объявление перестанет показываться в поиске, но останется в архиве «Моих объявлений» — его можно вернуть.'))) return;
       try {
         await API.del('/api/ads/' + del.dataset.deleteAd);
+        state.lastHomeSig = null;
         toast('Объявление снято');
         navigate('/my');
       } catch (e) { toast(e.message, 'err'); }
@@ -342,12 +395,30 @@
 
     const phoneBtn = $('[data-show-phone]');
     if (phoneBtn) phoneBtn.onclick = () => {
-      phoneBtn.textContent = phoneBtn.dataset.showPhone;
+      phoneBtn.textContent = phoneBtn.dataset.showPhone || 'Не указан';
       phoneBtn.classList.add('btn-primary');
     };
 
     const chatBtn = $('[data-start-chat]');
     if (chatBtn) chatBtn.onclick = () => startChat(chatBtn.dataset.startChat);
+  }
+
+  async function renderAd(adId) {
+    const cached = (state.ads || []).find(a => a.id === adId) || (state.myAds || []).find(a => a.id === adId);
+    if (cached) {
+      const previewAd = Object.assign({}, cached, {
+        isMine: Boolean(state.me && (cached.isMine || (cached.owner && cached.owner.id === state.me.id) || cached.ownerId === state.me.id)),
+      });
+      state.ad = previewAd;
+      app.innerHTML = Views.adPage({ ad: previewAd, similar: [], me: state.me });
+      bindAdInteractions();
+    }
+
+    const r = await API.get('/api/ads/' + encodeURIComponent(adId));
+    if (appPath() !== '/ad/' + adId) return;
+    state.ad = r.ad;
+    app.innerHTML = Views.adPage({ ad: r.ad, similar: r.similar, me: state.me });
+    bindAdInteractions();
   }
 
   async function startChat(adId) {
@@ -608,6 +679,7 @@
       submit.disabled = true;
       submit.textContent = 'Сохраняем…';
       try {
+        state.lastHomeSig = null;
         if (state.editAd) {
           await API.patch('/api/ads/' + state.editAd.id, payload);
           toast('Изменения сохранены');
@@ -617,12 +689,11 @@
           }
         } else {
           const r = await API.post('/api/ads', payload);
+          loadMe(true).catch(() => {});
           toast('Объявление опубликовано');
           navigate('/ad/' + r.ad.id);
           if (pickedTier) {
             openPromoPaymentModal({ adId: r.ad.id, adTitle: payload.title, tier: pickedTier, method: promoMethod });
-          } else {
-            openSupportProjectModal(payload.title);
           }
         }
       } catch (err) {
@@ -979,21 +1050,30 @@
     try { localStorage.setItem('coffeeit:bonus:v1', String(Math.max(0, Math.round(n)))); } catch (e) {}
   }
 
-  /* ---- 3-уровневое платное продвижение + PRO-Магазин (СБП НСПК / Карта «Мир») ---- */
+  /* ---- Платное продвижение объявлений + PRO (доступно только после первой покупки продвижения) ---- */
   const PROMO_TIERS = {
-    start: { title: '★ Старт ТОП (3 дня)', price: 100, badge: '★ ТОП · 3 дн.', desc: 'Поднятие выше обычных объявлений и значок «★ ТОП»' },
-    turbo: { title: '⚡ Турбо ×5 (7 дней)', price: 249, badge: '⚡ ТУРБО ×5 · 7 дн.', desc: 'Золотая рамка карточки, показ в Сторис и до ×5 больше откликов' },
-    vip: { title: '👑 VIP Максимум ×10 (14 дней)', price: 490, badge: '👑 VIP ×10 · 14 дн.', desc: 'Приоритет №1 в категории, VIP-корона, автоподнятие каждый день' },
-    pro: { title: '👑 Подписка PRO-Магазин (30 дней)', price: 1490, badge: '👑 PRO · 30 дн.', desc: 'Брендированная витрина магазина, безлимит объявлений и автоподнятие' },
+    start: { title: '★ Поднятие ТОП (3 дня)', price: 100, badge: '★ ТОП · 3 дн.', desc: 'Поднятие выше обычных объявлений и значок «★ ТОП»' },
+    turbo: { title: '⚡ Турбо (7 дней)', price: 249, badge: '⚡ Турбо · 7 дн.', desc: 'Выделенная карточка и до 5 раз больше просмотров' },
+    vip: { title: '★ VIP-размещение (14 дней)', price: 490, badge: '★ VIP · 14 дн.', desc: 'Приоритет в категории и ежедневное автоподнятие' },
+    pro: { title: '💼 Подписка PRO (30 дней)', price: 1490, badge: 'PRO · 30 дн.', desc: 'Персональная витрина продавца, график работы и автоподнятие объявлений' },
   };
 
   function getPromos() {
     try { return JSON.parse(localStorage.getItem('coffeeit:promos:v1') || '[]'); } catch (e) { return []; }
   }
+  function getUserPromos() {
+    if (!state.me || !state.me.id) return [];
+    return getPromos().filter(p => p && p.userId === state.me.id);
+  }
+  function hasUnlockedPro() {
+    if (!state.me) return false;
+    if (state.me.isPro) return true;
+    return getUserPromos().length >= 1;
+  }
   function savePromo(entry) {
     try {
       const list = getPromos();
-      list.unshift(entry);
+      list.unshift(Object.assign({ userId: state.me ? state.me.id : null }, entry));
       localStorage.setItem('coffeeit:promos:v1', JSON.stringify(list.slice(0, 50)));
     } catch (e) {}
   }
@@ -1003,19 +1083,19 @@
     if (bonusPill) bonusPill.textContent = `Баланс: ${getBonusBalance()} бонусных ₽`;
     const box = $('#me-promos-list');
     if (!box) return;
-    const list = getPromos();
+    const list = getUserPromos();
     if (!list.length) {
-      box.innerHTML = '<div class="small muted">Пока нет активных продвижений. Подключите Старт (100 ₽), Турбо ×5 (249 ₽) или VIP ×10 (490 ₽) через СБП.</div>';
+      box.innerHTML = '<div class="small muted">Активных продвижений пока нет. Когда захотите продать быстрее, вы можете поднять любое объявление в ленте.</div>';
       return;
     }
     box.innerHTML = list.map((p) => {
       const tInfo = PROMO_TIERS[p.tier || 'start'] || PROMO_TIERS.start;
-      const methodLabel = p.method === 'card' ? 'Карта «Мир»' : 'СБП НСПК';
+      const methodLabel = p.method === 'card' ? 'Карта «Мир»' : 'СБП';
       const dt = new Date(p.createdAt).toLocaleDateString('ru-RU');
       return `<div style="padding:10px 12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <div>
           <div style="font-weight:700;font-size:14px">${UI.esc(p.adTitle || tInfo.title)}</div>
-          <div class="small muted">${dt} · ${methodLabel} · <b>${p.amount || tInfo.price} ₽</b> · Чек 54-ФЗ</div>
+          <div class="small muted">${dt} · ${methodLabel} · <b>${p.amount || tInfo.price} ₽</b></div>
         </div>
         <span style="font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(22,163,74,.14);color:var(--primary);font-weight:700">${UI.esc(tInfo.badge)}</span>
       </div>`;
@@ -1023,13 +1103,20 @@
   }
 
   function openPromoPaymentModal(opts = {}) {
+    if (!state.me) {
+      toast('Войдите в аккаунт, чтобы подключить продвижение', 'err');
+      return navigate('/auth');
+    }
+    if (opts.tier === 'pro' && !hasUnlockedPro()) {
+      opts = Object.assign({}, opts, { tier: 'turbo' });
+    }
     let curTier = PROMO_TIERS[opts.tier] ? opts.tier : 'turbo';
     const initMethod = opts.method === 'card' ? 'card' : 'sbp';
-    const initTitle = opts.adTitle || (curTier === 'pro' ? 'Витрина PRO-Магазина' : '');
+    const initTitle = opts.adTitle || (curTier === 'pro' ? 'Витрина продавца' : '');
     const bonusAvail = getBonusBalance();
 
     openModal({
-      title: curTier === 'pro' ? 'Подключение PRO-Магазина CoffeeIT' : 'Ускорение продажи (СБП / Карта «Мир»)',
+      title: curTier === 'pro' ? 'Подключение тарифа PRO' : 'Поднятие объявления',
       body: `
         <form id="promo-pay-form" style="display:flex;flex-direction:column;gap:12px;font-size:14px">
           ${curTier !== 'pro' ? `
@@ -1152,9 +1239,17 @@
             } else if (opts.adId && state.me) {
               try { await API.patch('/api/ads/' + opts.adId, { promoTier: curTier }); } catch (e2) {}
             }
+            const wasUnlocked = hasUnlockedPro();
             savePromo({ adId: opts.adId || null, adTitle: adTitle || 'Объявление', tier: curTier, amount: final, method, createdAt: Date.now() });
+            state.lastHomeSig = null;
             close();
-            toast(curTier === 'pro' ? '👑 Поздравляем! Ваша PRO-Витрина магазина активирована!' : `⚡ Пакет «${PROMO_TIERS[curTier].title}» успешно активирован!`);
+            if (curTier === 'pro') {
+              toast('💼 Подписка PRO и витрина продавца активированы!');
+            } else if (!wasUnlocked && hasUnlockedPro()) {
+              toast(`⚡ Продвижение подключено! В личном кабинете открыта вкладка «Бизнес (PRO)».`, 'ok', 4500);
+            } else {
+              toast(`⚡ Пакет «${PROMO_TIERS[curTier].title}» активирован!`);
+            }
             renderMePromos();
             render(true);
           }
@@ -1337,38 +1432,61 @@
     });
   }
 
-  /* ---- Страница /pro с живым калькулятором выгоды ---- */
-  function renderPro() {
-    app.innerHTML = Views.proPage({ me: state.me });
+  /* ---- Личный кабинет (/me) со вкладками: Профиль · Продвижение · Бизнес (PRO только после покупки промо) ---- */
+  function bindSettingsView() {
+    $$('[data-cab-tab]').forEach((btn) => {
+      btn.onclick = () => {
+        const nextTab = btn.dataset.cabTab || 'profile';
+        if (nextTab === 'pro' && !hasUnlockedPro()) return;
+        state.cabinetTab = nextTab;
+        const q = nextTab === 'profile' ? '' : '?tab=' + encodeURIComponent(nextTab);
+        try { history.replaceState({}, '', toHref('/me' + q)); } catch (e) {}
+        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+        bindSettingsView();
+      };
+    });
+
+    renderMePromos();
+
     const dealsRange = $('#calc-deals');
     const checkRange = $('#calc-check');
-    const updateCalc = () => {
-      if (!dealsRange || !checkRange) return;
-      const dealsPerMonth = Number(dealsRange.value) || 25;
-      const avgCheck = Number(checkRange.value) || 18000;
-      const yearTurn = dealsPerMonth * avgCheck * 12;
-      // Средняя комиссия и плата за просмотры на старых досках ~7% от оборота минус подписка PRO 1490*12
-      const yearSave = Math.max(12000, Math.round(yearTurn * 0.07 - 1490 * 12));
-      $('#calc-deals-val').textContent = `${dealsPerMonth} сделок`;
-      $('#calc-check-val').textContent = price(avgCheck);
-      $('#calc-year-turn').textContent = price(yearTurn);
-      $('#calc-year-save').textContent = '+' + price(yearSave);
-    };
-    if (dealsRange) dealsRange.oninput = updateCalc;
-    if (checkRange) checkRange.oninput = updateCalc;
-    updateCalc();
+    if (dealsRange && checkRange) {
+      const updateCalc = () => {
+        const dealsPerMonth = Number(dealsRange.value) || 25;
+        const avgCheck = Number(checkRange.value) || 18000;
+        const yearTurn = dealsPerMonth * avgCheck * 12;
+        const yearSave = Math.max(12000, Math.round(yearTurn * 0.07 - 1490 * 12));
+        $('#calc-deals-val').textContent = `${dealsPerMonth} сделок`;
+        $('#calc-check-val').textContent = price(avgCheck);
+        $('#calc-year-turn').textContent = price(yearTurn);
+        $('#calc-year-save').textContent = '+' + price(yearSave);
+      };
+      dealsRange.oninput = updateCalc;
+      checkRange.oninput = updateCalc;
+      updateCalc();
+    }
 
     const actBtn = $('[data-activate-pro]');
     if (actBtn) actBtn.onclick = () => {
-      if (!state.me) { toast('Войдите в аккаунт, чтобы подключить PRO-Магазин', 'err'); return navigate('/auth'); }
+      if (!state.me || !hasUnlockedPro()) return;
       openPromoPaymentModal({ tier: 'pro' });
     };
-  }
 
-  async function renderSettings() {
-    if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы изменить профиль.'); return; }
-    app.innerHTML = Views.settings({ me: state.me });
-    renderMePromos();
+    const proShopForm = $('#pro-shop-form');
+    if (proShopForm) {
+      proShopForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(proShopForm);
+        const data = Object.fromEntries(fd.entries());
+        try {
+          const r = await API.patch('/api/me', data);
+          state.me = r.user;
+          toast('Настройки витрины сохранены');
+          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+          bindSettingsView();
+        } catch (err) { toast(err.message, 'err'); }
+      };
+    }
 
     const innBtn = $('#btn-verify-inn');
     if (innBtn) {
@@ -1383,8 +1501,9 @@
             : $('#p-seller-type').value;
           const r = await API.patch('/api/me', { inn: res.inn, innVerified: true, sellerType });
           state.me = r.user;
-          toast(`🇷🇺 ИНН ${res.inn} успешно прошёл проверку контрольного разряда ФНС РФ!`);
-          render(true);
+          toast(`✓ ИНН ${res.inn} успешно проверен`);
+          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+          bindSettingsView();
         } catch (err) { toast(err.message, 'err'); }
       };
     }
@@ -1394,33 +1513,55 @@
       refBtn.onclick = async () => {
         const link = location.origin + (window.__BASE_PATH__ || '') + '/?ref=' + encodeURIComponent(refBtn.dataset.refCode || 'COFFEEIT');
         try { await navigator.clipboard.writeText(link); } catch (e) {}
-        toast('🎁 Реферальная ссылка скопирована! За каждого друга +250 бонусных ₽.');
+        toast('Ссылка для приглашения скопирована!');
       };
     }
 
-    $('#profile-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const data = Object.fromEntries(fd.entries());
-      if (data.inn && String(data.inn).trim()) {
-        const chk = validateRuInn(data.inn);
-        if (!chk.ok) return toast(chk.reason, 'err', 4500);
-        data.inn = chk.inn;
-        data.innVerified = true;
-      }
-      try {
-        const r = await API.patch('/api/me', data);
-        state.me = r.user;
-        toast('Профиль и данные продавца РФ сохранены');
-        render(true);
-      } catch (err) { toast(err.message, 'err'); }
-    };
+    const profileForm = $('#profile-form');
+    if (profileForm) {
+      profileForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const data = Object.fromEntries(fd.entries());
+        if (data.inn && String(data.inn).trim()) {
+          const chk = validateRuInn(data.inn);
+          if (!chk.ok) return toast(chk.reason, 'err', 4500);
+          data.inn = chk.inn;
+          data.innVerified = true;
+        }
+        try {
+          const r = await API.patch('/api/me', data);
+          state.me = r.user;
+          renderUserSlot(state.counts);
+          toast('Изменения сохранены');
+          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+          bindSettingsView();
+        } catch (err) { toast(err.message, 'err'); }
+      };
+    }
+  }
+
+  async function renderSettings(params) {
+    if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы открыть личный кабинет.'); return; }
+    const canSeePro = hasUnlockedPro();
+    const tabParam = params && typeof params.get === 'function' ? params.get('tab') : '';
+    if (tabParam === 'promos' || tabParam === 'profile') state.cabinetTab = tabParam;
+    else if (tabParam === 'pro' && canSeePro) state.cabinetTab = 'pro';
+    else if (!tabParam && state.cabinetTab === 'pro' && !canSeePro) state.cabinetTab = 'profile';
+    else if (tabParam === 'pro' && !canSeePro) {
+      state.cabinetTab = 'profile';
+      try { history.replaceState({}, '', toHref('/me')); } catch (e) {}
+    }
+
+    app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro });
+    bindSettingsView();
   }
 
   async function renderMyAds() {
     if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы видеть свои объявления.'); return; }
     const r = await API.get('/api/ads', { owner: 'me', limit: 60 });
-    app.innerHTML = Views.myAds({ me: state.me, myAds: r.items });
+    state.myAds = r.items || [];
+    app.innerHTML = Views.myAds({ me: state.me, myAds: state.myAds });
   }
 
   /* ---- Правовые документы Российской Федерации (152-ФЗ, Оферта ст. 437 ГК РФ, ФЗ-149 / ЗоЗПП) ---- */
@@ -1528,7 +1669,7 @@
             }
             saveConsentLog(provider, phone);
             close();
-            await loadMe();
+            await loadMe(true);
             toast('Вход через ' + (isYandex ? 'Яндекс ID' : 'VK ID') + ' выполнен!');
             navigate('/');
           } catch (err) {
@@ -1596,7 +1737,7 @@
               saveConsentLog('telegram_bot', verifiedData.phone);
               clearInterval(pollTimer);
               close();
-              await loadMe();
+              await loadMe(true);
               toast('Номер подтверждён через Telegram!');
               navigate('/');
             } catch (err) {
@@ -1648,7 +1789,7 @@
             }
             saveConsentLog('telegram_bot', phone);
             close();
-            await loadMe();
+            await loadMe(true);
             toast('Вход через Telegram выполнен!');
             navigate('/');
           } catch (err) {
@@ -1672,7 +1813,7 @@
       const fd = new FormData(e.target);
       try {
         await API.post('/api/auth/login', { phone: fd.get('phone'), password: fd.get('password') });
-        await loadMe();
+        await loadMe(true);
         toast('Добро пожаловать в CoffeeIT!');
         navigate('/');
       } catch (err) { toast(err.message, 'err'); }
@@ -1688,7 +1829,7 @@
       try {
         await API.post('/api/auth/register', data);
         saveConsentLog('phone', data.phone);
-        await loadMe();
+        await loadMe(true);
         toast('Аккаунт CoffeeIT создан!');
         navigate('/');
       } catch (err) { toast(err.message, 'err'); }
@@ -2004,13 +2145,13 @@
         try { const r = await API.get('/api/ads', { limit: 60 }); allAds = r.items || []; } catch (e) {}
 
         const actions = [
-          { label: '✦ Открыть умного AI-помощника CoffeeIT', run: () => openAiAssistant() },
-          { label: '👑 Открыть PRO-Магазин и калькулятор выгоды', run: () => navigate('/pro') },
-          { label: '🗺️ Показать объявления на карте России', run: () => { state.viewMode = 'map'; navigate('/'); } },
-          { label: '+ Разместить новое объявление (с AI-переносом)', run: () => navigate('/new') },
-          { label: '🎨 Переключить тему из 13 дизайнов', run: () => openDesignsModal() },
-          { label: '💬 Перейти в сообщения и чаты', run: () => navigate('/chats') },
-          { label: '🤝 Мои сделки (СБП / доставка по РФ)', run: () => navigate('/deals') },
+          { label: '✦ Открыть помощника CoffeeIT', run: () => openAiAssistant() },
+          ...(hasUnlockedPro() ? [{ label: '💼 Открыть раздел «Бизнес (PRO)» в личном кабинете', run: () => navigate('/me?tab=pro') }] : []),
+          { label: '🗺️ Показать объявления на карте', run: () => { state.viewMode = 'map'; navigate('/'); } },
+          { label: '+ Разместить новое объявление', run: () => navigate('/new') },
+          { label: '🎨 Выбрать тему оформления', run: () => openDesignsModal() },
+          { label: '💬 Перейти в сообщения', run: () => navigate('/chats') },
+          { label: '🤝 Мои сделки', run: () => navigate('/deals') },
           { label: '♡ Открыть избранное', run: () => navigate('/favorites') },
           { label: '🌓 Сменить светлую / тёмную тему', run: () => { const b = $('#theme-toggle'); if (b) b.click(); } },
         ];
