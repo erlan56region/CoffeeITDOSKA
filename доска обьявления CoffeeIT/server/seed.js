@@ -44,26 +44,44 @@ function seed(force = false) {
       ratingCount: extra.ratingCount || 0,
       createdAt: hoursAgo(extra.days || 40),
       verified: extra.verified !== false,
+      isPro: !!extra.isPro,
+      sellerType: extra.sellerType || 'private',
+      inn: extra.inn || '',
+      innVerified: !!extra.innVerified,
+      shopName: extra.shopName || '',
+      shopHours: extra.shopHours || '',
     };
     d.users.push(u);
     return u;
   };
 
   const anna = mkUser('Анна', '+79990000001', 'Москва', 'demo1234', {
-    about: 'Продаю вещи из дома, всё в хорошем состоянии. Отвечаю быстро.',
+    about: 'Продаю вещи из дома, всё в хорошем состоянии. Отвечаю быстро, отправляю по РФ через СДЭК и Яндекс Доставку.',
     ratingSum: 48, ratingCount: 10,
   });
   const igor = mkUser('Игорь', '+79990000002', 'Москва', 'demo1234', {
-    about: 'Ремонт техники, перевозки по городу. Работаю официально.',
-    ratingSum: 45, ratingCount: 9,
+    about: 'Официальный самозанятый (НПД, чек 54-ФЗ). Проверенная электроника с гарантией и перевозки по Москве и МО.',
+    ratingSum: 49, ratingCount: 10,
+    isPro: true,
+    sellerType: 'self_employed',
+    inn: '500100732259',
+    innVerified: true,
+    shopName: 'ТехноМастер & Логистика МСК',
+    shopHours: 'Ежедневно 09:00–22:00',
   });
   const maria = mkUser('Мария', '+79990000003', 'Санкт-Петербург', 'demo1234', {
-    about: 'Мебель и декор. Помогу с погрузкой.',
+    about: 'Мебель и декор с бережной упаковкой. Помогу с погрузкой и отправкой по России.',
     ratingSum: 19, ratingCount: 4,
   });
   const pavel = mkUser('Павел', '+79990000004', 'Казань', 'demo1234', {
-    about: 'Автомобили с историей. Проверка перед покупкой.',
-    ratingSum: 9, ratingCount: 2,
+    about: 'Проверенные авто и музыкальные инструменты. Официальная проверка по базам ГИБДД / ФНП.',
+    ratingSum: 15, ratingCount: 3,
+    isPro: true,
+    sellerType: 'company',
+    inn: '1655018018',
+    innVerified: true,
+    shopName: 'АвтоПрофи Казань',
+    shopHours: 'Пн–Сб 10:00–20:00',
   });
 
   const ads = [
@@ -142,6 +160,9 @@ function seed(force = false) {
   ];
 
   const mkAd = (a) => {
+    let promoTier = a.promoTier || '';
+    if (!promoTier && a.title.startsWith('PlayStation 5')) promoTier = 'vip';
+    if (!promoTier && a.title.startsWith('iPhone 13')) promoTier = 'turbo';
     const ad = {
       id: id('a_'),
       ownerId: a.owner.id,
@@ -154,6 +175,10 @@ function seed(force = false) {
       metro: a.metro,
       photos: (a.photos || (a.photo ? [photo(a.photo)] : [])).filter(Boolean),
       deals: { meeting: true, delivery: !!a.delivery, transfer: !!a.transfer },
+      safeDeal: !!a.delivery,
+      allowOffer: a.category !== 'Услуги',
+      deliveryServices: a.delivery ? ['cdek', 'yandex', 'pochta', 'fivepost'] : [],
+      promoTier,
       status: 'active',
       views: a.views || 0,
       createdAt: hoursAgo(a.createdHours),

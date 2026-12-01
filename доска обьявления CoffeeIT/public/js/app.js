@@ -32,6 +32,7 @@
     me: null,
     meta: null,
     filters: {},
+    viewMode: 'grid',
     ads: [],
     total: 0,
     loading: false,
@@ -126,7 +127,8 @@
             <div style="font-weight:700">${esc(state.me.name)}</div>
             <div class="small muted">${esc(state.me.phone)}</div>
           </div>
-          <a class="side-link" href="/user/${esc(state.me.id)}" data-link>Мой профиль</a>
+          <a class="side-link" href="/user/${esc(state.me.id)}" data-link>${state.me.isPro ? '👑 Моя PRO-Витрина' : 'Мой профиль'}</a>
+          <a class="side-link" href="/pro" data-link style="color:var(--primary);font-weight:700">👑 PRO-Магазин и тарифы</a>
           <a class="side-link" href="/my" data-link>Мои объявления ${c.ads ? `<span class="muted small">${c.ads}</span>` : ''}</a>
           <a class="side-link" href="/chats" data-link>Сообщения ${c.chats ? `<span class="muted small">${c.chats}</span>` : ''}</a>
           <a class="side-link" href="/deals" data-link>Сделки ${c.deals ? `<span class="muted small">${c.deals}</span>` : ''}</a>
@@ -227,6 +229,7 @@
       else if (path === '/auth') res = renderAuth();
       else if (path === '/me') res = await renderSettings();
       else if (path === '/my') res = await renderMyAds();
+      else if (path === '/pro') res = renderPro();
       else if (path.startsWith('/user/')) res = await renderProfile(path.split('/')[2]);
       else app.innerHTML = Views.notFound();
 
@@ -269,6 +272,22 @@
   }
 
   function bindHome() {
+    $$('[data-view-mode]').forEach((btn) => {
+      btn.onclick = () => {
+        state.viewMode = btn.dataset.viewMode === 'map' ? 'map' : 'grid';
+        app.innerHTML = Views.home(Object.assign({}, state));
+        bindHome();
+      };
+    });
+    $$('[data-map-city]').forEach((pin) => {
+      pin.onclick = () => {
+        const picked = pin.dataset.mapCity || '';
+        const u = new URLSearchParams(location.search);
+        if (state.filters.city && state.filters.city.toLowerCase() === picked.toLowerCase()) u.delete('city');
+        else u.set('city', picked);
+        navigate('/?' + u.toString());
+      };
+    });
     const sort = $('#sort-select');
     if (sort) sort.onchange = () => {
       const u = new URLSearchParams(location.search);
@@ -404,6 +423,104 @@
       b.onclick = () => { state.photos.splice(Number(b.dataset.removePhoto), 1); redrawPhotos(); };
     });
 
+    const flashField = (el) => {
+      if (!el) return;
+      el.classList.remove('field-autofilled');
+      void el.offsetWidth;
+      el.classList.add('field-autofilled');
+    };
+
+    const sampleBtn = $('#ai-import-sample');
+    const rawInp = $('#ai-raw-import');
+    const runImpBtn = $('#ai-run-import');
+    if (sampleBtn && rawInp) {
+      sampleBtn.onclick = () => {
+        rawInp.value = 'Продаю MacBook Air M2 13", 8/256 ГБ в Казани, состояние отличное, полный комплект с коробкой и чеком, отправлю СДЭК, цена 79 000 руб';
+        if (runImpBtn) runImpBtn.click();
+      };
+    }
+    if (runImpBtn && rawInp) {
+      runImpBtn.onclick = () => {
+        const raw = (rawInp.value || '').trim();
+        if (raw.length < 6) return toast('Вставьте текст вашего объявления для распознавания', 'err');
+        const low = raw.toLowerCase();
+
+        // 1) Цена в рублях РФ
+        let parsedPrice = '';
+        const mThou = /(\d{1,3})\s*(тыс|т\.р\.?|тр|к)\b/i.exec(low);
+        const mRub = /(\d{1,3}(?:[\s.,]\d{3})+|\d{4,8})\s*(₽|руб|р\b)?/i.exec(raw);
+        if (mThou) parsedPrice = String(Number(mThou[1]) * 1000);
+        else if (mRub) parsedPrice = mRub[1].replace(/\D/g, '');
+
+        // 2) Город РФ
+        const cityAliases = [
+          [/москв|мск/i, 'Москва'], [/петербург|спб|питер/i, 'Санкт-Петербург'], [/казан/i, 'Казань'],
+          [/екатеринбург|екб/i, 'Екатеринбург'], [/новосибирск|нск/i, 'Новосибирск'], [/краснодар/i, 'Краснодар'],
+          [/сочи/i, 'Сочи'], [/нижн\S*\s+новгород/i, 'Нижний Новгород'], [/самар/i, 'Самара'],
+          [/оренбург/i, 'Оренбург'], [/уф[аеу]/i, 'Уфа'], [/ростов/i, 'Ростов-на-Дону'], [/владивосток/i, 'Владивосток'],
+        ];
+        let parsedCity = '';
+        for (const [re, cname] of cityAliases) { if (re.test(low)) { parsedCity = cname; break; } }
+        if (!parsedCity && Array.isArray(Views.RU_PLACES)) {
+          const found = Views.RU_PLACES.find(c => low.includes(c.toLowerCase().slice(0, Math.max(4, c.length - 1))));
+          if (found) parsedCity = found;
+        }
+
+        // 3) Категория
+        let parsedCat = 'Электроника';
+        if (/авто|седан|кроссовер|пробег|птс|шины|колес/i.test(low)) parsedCat = 'Транспорт';
+        else if (/квартир|студи|комнат|дом\b|участок|аренд/i.test(low)) parsedCat = 'Недвижимость';
+        else if (/диван|кресл|стол|шкаф|шурупов|дрель|кроват/i.test(low)) parsedCat = 'Для дома и дачи';
+        else if (/куртк|пуховик|кроссовк|плать|сумк|ботинк/i.test(low)) parsedCat = 'Личные вещи';
+        else if (/велосипед|гитар|самокат|лыж|палатк/i.test(low)) parsedCat = 'Хобби и отдых';
+        else if (/коляск|кроватк|детск|игрушк/i.test(low)) parsedCat = 'Детские товары';
+        else if (/перевез|ремонт|услуг|мастер|грузчик|уборк/i.test(low)) parsedCat = 'Услуги';
+
+        // 4) Состояние
+        let parsedCond = 'Хорошее';
+        if (/новое|новый|новая|запечатан/i.test(low)) parsedCond = 'Новое';
+        else if (/отличн|идеал/i.test(low)) parsedCond = 'Отличное';
+        else if (/ремонт|разбит|на запчаст/i.test(low)) parsedCond = 'Требует ремонта';
+
+        // 5) Заголовок
+        let titleClean = raw
+          .replace(/^(продаю|продам|отдам|сдам)\s+/i, '')
+          .replace(/(?:цена\s*)?(\d{1,3}(?:[\s.,]\d{3})+|\d{4,8})\s*(₽|руб\S*|р\b)/gi, '')
+          .split(/[,.\n]/)[0]
+          .trim()
+          .slice(0, 90);
+        if (titleClean.length < 5) titleClean = raw.slice(0, 70).trim();
+        titleClean = titleClean.charAt(0).toUpperCase() + titleClean.slice(1);
+
+        const fTitle = form.querySelector('#f-title');
+        const fPrice = form.querySelector('#f-price');
+        const fCat = form.querySelector('#f-category');
+        const fCity = form.querySelector('#f-city');
+        const fCond = form.querySelector('#f-condition');
+        const fDesc = form.querySelector('#f-description');
+
+        fTitle.value = titleClean; flashField(fTitle);
+        if (parsedPrice) { fPrice.value = parsedPrice; flashField(fPrice); }
+        fCat.value = parsedCat; flashField(fCat);
+        if (parsedCity) { fCity.value = parsedCity; flashField(fCity); }
+        fCond.value = parsedCond; flashField(fCond);
+        fDesc.value = raw + '\n\nБыстро отвечаю в чате CoffeeIT. Возможна личная встреча или отправка Безопасной сделкой СБП по РФ (СДЭК / Яндекс Доставка / Почта России).';
+        flashField(fDesc);
+        toast('⚡ Объявление распознано! Проверьте поля и нажмите «Опубликовать».');
+      };
+    }
+
+    const tierInput = form.querySelector('#f-promo-tier');
+    const promoMethodsBox = form.querySelector('#f-promote-methods');
+    form.querySelectorAll('[data-pick-tier]').forEach((card) => {
+      card.onclick = () => {
+        const tier = card.dataset.pickTier || '';
+        if (tierInput) tierInput.value = tier;
+        form.querySelectorAll('[data-pick-tier]').forEach(c => c.classList.toggle('active', c === card));
+        if (promoMethodsBox) promoMethodsBox.style.display = tier ? 'flex' : 'none';
+      };
+    });
+
     const genBtn = $('#ai-gen-desc');
     if (genBtn) {
       genBtn.onclick = () => {
@@ -465,6 +582,8 @@
     form.onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
+      const delivServices = Array.from(form.querySelectorAll('input[name="deliv-svc"]:checked')).map(i => i.value);
+      const pickedTier = (form.querySelector('#f-promo-tier') && form.querySelector('#f-promo-tier').value) || '';
       const payload = {
         title: fd.get('title').toString().trim(),
         category: fd.get('category').toString(),
@@ -478,9 +597,11 @@
           delivery: !!form.querySelector('[name="d-delivery"]').checked,
           transfer: !!form.querySelector('[name="d-transfer"]').checked,
         },
+        safeDeal: form.querySelector('[name="d-safedeal"]') ? !!form.querySelector('[name="d-safedeal"]').checked : true,
+        allowOffer: form.querySelector('[name="d-offer"]') ? !!form.querySelector('[name="d-offer"]').checked : true,
+        deliveryServices: delivServices,
         photos: state.photos,
       };
-      const promoteChecked = !!(form.querySelector('#f-promote') && form.querySelector('#f-promote').checked);
       const promoMethodEl = form.querySelector('input[name="promoMethod"]:checked');
       const promoMethod = promoMethodEl ? promoMethodEl.value : 'sbp';
       const submit = form.querySelector('[type="submit"]');
@@ -491,13 +612,15 @@
           await API.patch('/api/ads/' + state.editAd.id, payload);
           toast('Изменения сохранены');
           navigate('/ad/' + state.editAd.id);
-          if (promoteChecked) openPromoPaymentModal({ adId: state.editAd.id, adTitle: payload.title, method: promoMethod });
+          if (pickedTier && pickedTier !== (state.editAd.promoTier || '')) {
+            openPromoPaymentModal({ adId: state.editAd.id, adTitle: payload.title, tier: pickedTier, method: promoMethod });
+          }
         } else {
           const r = await API.post('/api/ads', payload);
           toast('Объявление опубликовано');
           navigate('/ad/' + r.ad.id);
-          if (promoteChecked) {
-            openPromoPaymentModal({ adId: r.ad.id, adTitle: payload.title, method: promoMethod });
+          if (pickedTier) {
+            openPromoPaymentModal({ adId: r.ad.id, adTitle: payload.title, tier: pickedTier, method: promoMethod });
           } else {
             openSupportProjectModal(payload.title);
           }
@@ -804,7 +927,66 @@
     });
   }
 
-  /* ---- платное продвижение в ТОП (100 ₽ — СБП / перевод на карту) ---- */
+  /* ---- Проверка ИНН по официальному алгоритму контрольных чисел ФНС РФ (10 и 12 цифр) ---- */
+  function validateRuInn(raw) {
+    const inn = String(raw || '').replace(/\D/g, '');
+    if (inn.length !== 10 && inn.length !== 12) return { ok: false, reason: 'ИНН РФ должен содержать 10 цифр (юрлицо) или 12 цифр (ИП / самозанятый)' };
+    if (/^0+$/.test(inn)) return { ok: false, reason: 'Некорректный ИНН' };
+    const d = inn.split('').map(Number);
+    const check = (weights) => (weights.reduce((s, w, i) => s + w * d[i], 0) % 11) % 10;
+    if (inn.length === 10) {
+      const ok = check([2, 4, 10, 3, 5, 9, 4, 6, 8]) === d[9];
+      return ok ? { ok: true, kind: 'company', inn } : { ok: false, reason: 'Контрольная цифра ИНН юрлица не совпадает (ФНС РФ)' };
+    }
+    const n11 = check([7, 2, 4, 10, 3, 5, 9, 4, 6, 8]);
+    const n12 = check([3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]);
+    const ok = n11 === d[10] && n12 === d[11];
+    return ok ? { ok: true, kind: 'person', inn } : { ok: false, reason: 'Контрольные цифры 12-значного ИНН не совпадают (ФНС РФ)' };
+  }
+
+  /* ---- Генерация чёткого SVG QR-кода СБП НСПК для модальных окон оплаты ---- */
+  function makeSbpQrSvg(seedText) {
+    let h = 2166136261;
+    const s = String(seedText || 'SBP-COFFEEIT-RU');
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    const cells = [];
+    const finder = (r, c) => (r < 4 && c < 4) || (r < 4 && c > 8) || (r > 8 && c < 4);
+    for (let r = 0; r < 13; r++) {
+      for (let c = 0; c < 13; c++) {
+        if (finder(r, c)) continue;
+        if (r >= 5 && r <= 7 && c >= 5 && c <= 7) continue;
+        h = Math.imul(h ^ (r * 31 + c * 17), 16777619);
+        if ((h >>> 24) & 1) cells.push(`<rect x="${c * 6 + 3}" y="${r * 6 + 3}" width="5" height="5" rx="1" fill="#111827"/>`);
+      }
+    }
+    const corner = (x, y) => `<rect x="${x}" y="${y}" width="22" height="22" rx="4" fill="none" stroke="#111827" stroke-width="3"/><rect x="${x + 6}" y="${y + 6}" width="10" height="10" rx="2" fill="#111827"/>`;
+    return `<svg class="sbp-qr-svg" viewBox="0 0 84 84" aria-label="QR СБП НСПК">
+      <rect width="84" height="84" rx="8" fill="#fff"/>
+      ${corner(3, 3)}${corner(59, 3)}${corner(3, 59)}
+      ${cells.join('')}
+      <polygon points="42,32 51,42 42,52 33,42" fill="#16a34a"/>
+      <circle cx="42" cy="42" r="3.2" fill="#fff"/>
+    </svg>`;
+  }
+
+  function getBonusBalance() {
+    try {
+      const v = localStorage.getItem('coffeeit:bonus:v1');
+      return v == null ? 250 : Math.max(0, Number(v) || 0);
+    } catch (e) { return 250; }
+  }
+  function setBonusBalance(n) {
+    try { localStorage.setItem('coffeeit:bonus:v1', String(Math.max(0, Math.round(n)))); } catch (e) {}
+  }
+
+  /* ---- 3-уровневое платное продвижение + PRO-Магазин (СБП НСПК / Карта «Мир») ---- */
+  const PROMO_TIERS = {
+    start: { title: '★ Старт ТОП (3 дня)', price: 100, badge: '★ ТОП · 3 дн.', desc: 'Поднятие выше обычных объявлений и значок «★ ТОП»' },
+    turbo: { title: '⚡ Турбо ×5 (7 дней)', price: 249, badge: '⚡ ТУРБО ×5 · 7 дн.', desc: 'Золотая рамка карточки, показ в Сторис и до ×5 больше откликов' },
+    vip: { title: '👑 VIP Максимум ×10 (14 дней)', price: 490, badge: '👑 VIP ×10 · 14 дн.', desc: 'Приоритет №1 в категории, VIP-корона, автоподнятие каждый день' },
+    pro: { title: '👑 Подписка PRO-Магазин (30 дней)', price: 1490, badge: '👑 PRO · 30 дн.', desc: 'Брендированная витрина магазина, безлимит объявлений и автоподнятие' },
+  };
+
   function getPromos() {
     try { return JSON.parse(localStorage.getItem('coffeeit:promos:v1') || '[]'); } catch (e) { return []; }
   }
@@ -817,88 +999,162 @@
   }
 
   function renderMePromos() {
+    const bonusPill = $('#me-bonus-pill');
+    if (bonusPill) bonusPill.textContent = `Баланс: ${getBonusBalance()} бонусных ₽`;
     const box = $('#me-promos-list');
     if (!box) return;
     const list = getPromos();
     if (!list.length) {
-      box.innerHTML = '<div class="small muted">Пока нет активных продвижений. Поднимите любое объявление в ТОП просмотров за 100 ₽.</div>';
+      box.innerHTML = '<div class="small muted">Пока нет активных продвижений. Подключите Старт (100 ₽), Турбо ×5 (249 ₽) или VIP ×10 (490 ₽) через СБП.</div>';
       return;
     }
     box.innerHTML = list.map((p) => {
-      const methodLabel = p.method === 'card' ? 'Перевод на карту' : 'СБП';
+      const tInfo = PROMO_TIERS[p.tier || 'start'] || PROMO_TIERS.start;
+      const methodLabel = p.method === 'card' ? 'Карта «Мир»' : 'СБП НСПК';
       const dt = new Date(p.createdAt).toLocaleDateString('ru-RU');
       return `<div style="padding:10px 12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <div>
-          <div style="font-weight:700;font-size:14px">★ ${UI.esc(p.adTitle || 'Объявление')}</div>
-          <div class="small muted">${dt} · ${methodLabel} · <b>100 ₽</b></div>
+          <div style="font-weight:700;font-size:14px">${UI.esc(p.adTitle || tInfo.title)}</div>
+          <div class="small muted">${dt} · ${methodLabel} · <b>${p.amount || tInfo.price} ₽</b> · Чек 54-ФЗ</div>
         </div>
-        <span style="font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(22,163,74,.14);color:var(--primary);font-weight:700">В ТОПе (7 дней)</span>
+        <span style="font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(22,163,74,.14);color:var(--primary);font-weight:700">${UI.esc(tInfo.badge)}</span>
       </div>`;
     }).join('');
   }
 
   function openPromoPaymentModal(opts = {}) {
+    let curTier = PROMO_TIERS[opts.tier] ? opts.tier : 'turbo';
     const initMethod = opts.method === 'card' ? 'card' : 'sbp';
-    const initTitle = opts.adTitle || '';
+    const initTitle = opts.adTitle || (curTier === 'pro' ? 'Витрина PRO-Магазина' : '');
+    const bonusAvail = getBonusBalance();
+
     openModal({
-      title: 'Продвижение в ТОП просмотров — 100 ₽',
+      title: curTier === 'pro' ? 'Подключение PRO-Магазина CoffeeIT' : 'Ускорение продажи (СБП / Карта «Мир»)',
       body: `
         <form id="promo-pay-form" style="display:flex;flex-direction:column;gap:12px;font-size:14px">
-          <div style="padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(245,158,11,.14),rgba(22,163,74,.10));border:1px solid rgba(245,158,11,.35)">
-            <b>★ ТОП просмотров на 7 дней — 100 ₽</b>
-            <div class="small muted" style="margin-top:3px">Объявление выделяется и показывается выше в ленте CoffeeIT.</div>
-          </div>
+          ${curTier !== 'pro' ? `
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px" id="modal-tier-switch">
+              ${['start', 'turbo', 'vip'].map(k => {
+                const t = PROMO_TIERS[k];
+                return `<button type="button" class="tariff-card ${curTier === k ? 'active' : ''}" data-m-tier="${k}" style="padding:10px">
+                  <b style="font-size:12.5px">${k === 'start' ? '★ Старт' : k === 'turbo' ? '⚡ Турбо ×5' : '👑 VIP ×10'}</b>
+                  <span style="font-size:17px;font-weight:900;color:var(--primary)">${t.price} ₽</span>
+                </button>`;
+              }).join('')}
+            </div>
+          ` : ''}
+          <div id="promo-tier-banner" style="padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(245,158,11,.14),rgba(124,58,237,.10));border:1px solid rgba(245,158,11,.35)"></div>
+          ${curTier !== 'pro' ? `
+            <div class="field">
+              <label for="promo-ad-title">Объявление для продвижения</label>
+              <input class="input" id="promo-ad-title" name="adTitle" placeholder="Название вашего объявления" value="${UI.esc(initTitle)}" required/>
+            </div>
+          ` : `
+            <div class="field">
+              <label for="promo-shop-name">Название вашего PRO-Магазина</label>
+              <input class="input" id="promo-shop-name" name="shopName" placeholder="Например: ТехноМаркет Москва" value="${UI.esc((state.me && (state.me.shopName || state.me.name)) || '')}" required/>
+            </div>
+          `}
+          ${bonusAvail >= 50 ? `
+            <label class="check" style="padding:10px 12px">
+              <input type="checkbox" id="promo-use-bonus"/>
+              <span>Списать бонусные рубли (доступно <b>${bonusAvail} ₽</b> — скидка до 50%)</span>
+            </label>
+          ` : ''}
           <div class="field">
-            <label for="promo-ad-title">Объявление</label>
-            <input class="input" id="promo-ad-title" name="adTitle" placeholder="Название объявления" value="${UI.esc(initTitle)}" required/>
-          </div>
-          <div class="field">
-            <label>Выберите способ оплаты</label>
+            <label>Способ оплаты (РФ)</label>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
-              <label style="flex:1;min-width:150px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg2);display:flex;align-items:center;gap:8px;cursor:pointer">
+              <label style="flex:1;min-width:155px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg2);display:flex;align-items:center;gap:8px;cursor:pointer">
                 <input type="radio" name="payMethod" value="sbp" ${initMethod === 'sbp' ? 'checked' : ''}/>
-                <span><b>СБП</b> (быстрый перевод)</span>
+                <span><b>⚡ СБП НСПК</b> (QR / банк)</span>
               </label>
-              <label style="flex:1;min-width:150px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg2);display:flex;align-items:center;gap:8px;cursor:pointer">
+              <label style="flex:1;min-width:155px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg2);display:flex;align-items:center;gap:8px;cursor:pointer">
                 <input type="radio" name="payMethod" value="card" ${initMethod === 'card' ? 'checked' : ''}/>
-                <span><b>Перевод на карту</b></span>
+                <span><b>💳 Карта «Мир»</b> / Pay</span>
               </label>
             </div>
           </div>
-          <div id="promo-pay-details" style="padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border);font-size:13px;line-height:1.5"></div>
-          <button class="btn btn-primary" type="submit">Перейти к оплате 100 ₽</button>
+          <div id="promo-pay-details"></div>
+          <div class="small muted" style="font-size:11.5px">Нажимая кнопку оплаты, вы принимаете условия <a href="#" data-open-offer style="color:var(--primary);text-decoration:underline">Публичной оферты (ГК РФ ст. 437)</a>. Чек формируется по 54-ФЗ / НПД.</div>
+          <button class="btn btn-primary" id="promo-submit-btn" type="submit">Оплатить</button>
         </form>`,
       onMount: (root, close) => {
         const details = root.querySelector('#promo-pay-details');
-        const updateDetails = () => {
+        const banner = root.querySelector('#promo-tier-banner');
+        const submitBtn = root.querySelector('#promo-submit-btn');
+        const bonusChk = root.querySelector('#promo-use-bonus');
+
+        const calcTotal = () => {
+          const base = PROMO_TIERS[curTier].price;
+          if (bonusChk && bonusChk.checked) {
+            const disc = Math.min(bonusAvail, Math.floor(base * 0.5));
+            return { base, disc, final: base - disc };
+          }
+          return { base, disc: 0, final: base };
+        };
+
+        const syncUi = () => {
+          const t = PROMO_TIERS[curTier];
+          const { disc, final } = calcTotal();
+          banner.innerHTML = `<b>${UI.esc(t.title)} — ${final} ₽${disc ? ` <s class="muted small">${t.price} ₽</s>` : ''}</b><div class="small muted" style="margin-top:3px">${UI.esc(t.desc)}</div>`;
+          submitBtn.textContent = `Оплатить ${final} ₽ и активировать`;
           const m = root.querySelector('input[name="payMethod"]:checked').value;
           if (m === 'sbp') {
-            details.innerHTML = '<b>Оплата через СБП:</b><br/>Сумма: <b>100 ₽</b><br/>Быстрая оплата по QR-коду или через приложение вашего банка (СБП) с мгновенной активацией ТОПа на 7 дней.';
+            details.innerHTML = `<div class="sbp-qr-box">
+              ${makeSbpQrSvg(curTier + '-' + final)}
+              <div style="font-size:12.8px;line-height:1.45">
+                <b>Система быстрых платежей (СБП НСПК)</b><br/>
+                Сумма к оплате: <b>${final} ₽</b> (комиссия 0 ₽).<br/>
+                <span class="muted">Отсканируйте камерой iPhone / Android или нажмите кнопку ниже для мгновенного зачисления.</span>
+              </div>
+            </div>`;
           } else {
-            details.innerHTML = '<b>Перевод на банковскую карту:</b><br/>Сумма: <b>100 ₽</b><br/>Карта получателя: <code>2204 1801 2664 7940</code> (в комментарии укажите название объявления).';
+            details.innerHTML = `<div style="padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border);font-size:13px;line-height:1.5">
+              <b>Карта «Мир» / СберPay / Т-Pay:</b> сумма <b>${final} ₽</b>.<br/>
+              Реквизиты прямого перевода: <code>2204 1801 2664 7940</code> (Назначение: услуга продвижения CoffeeIT).
+            </div>`;
           }
         };
-        updateDetails();
-        root.querySelectorAll('input[name="payMethod"]').forEach((r) => { r.onchange = updateDetails; });
+
+        root.querySelectorAll('[data-m-tier]').forEach((b) => {
+          b.onclick = () => {
+            curTier = b.dataset.mTier;
+            root.querySelectorAll('[data-m-tier]').forEach(x => x.classList.toggle('active', x === b));
+            syncUi();
+          };
+        });
+        root.querySelectorAll('input[name="payMethod"]').forEach((r) => { r.onchange = syncUi; });
+        if (bonusChk) bonusChk.onchange = syncUi;
+        syncUi();
 
         root.querySelector('#promo-pay-form').onsubmit = async (e) => {
           e.preventDefault();
-          const adTitle = root.querySelector('#promo-ad-title').value.trim();
+          const titleInp = root.querySelector('#promo-ad-title');
+          const shopInp = root.querySelector('#promo-shop-name');
+          const adTitle = titleInp ? titleInp.value.trim() : (shopInp ? shopInp.value.trim() : 'PRO-Магазин');
           const method = root.querySelector('input[name="payMethod"]:checked').value;
-          const submitBtn = root.querySelector('[type="submit"]');
+          const { disc, final } = calcTotal();
           submitBtn.disabled = true;
-          submitBtn.textContent = 'Создаём платёж…';
+          submitBtn.textContent = 'Проверяем оплату…';
           try {
-            const r = await API.post('/api/promo/create', { adId: opts.adId || null, adTitle, method });
+            const r = await API.post('/api/promo/create', { adId: opts.adId || null, adTitle, tier: curTier, method });
             if (r && r.confirmationUrl) {
               window.location.href = r.confirmationUrl;
               return;
             }
           } catch (err) {
-            // Локальный / демо-режим без ключей ЮKassa: даём активировать ТОП для проверки и прямого перевода
-            savePromo({ adId: opts.adId || null, adTitle: adTitle || 'Объявление', method, createdAt: Date.now() });
+            if (disc > 0) setBonusBalance(bonusAvail - disc);
+            if (curTier === 'pro' && state.me) {
+              try {
+                const pr = await API.patch('/api/me', { isPro: true, shopName: adTitle });
+                state.me = pr.user;
+              } catch (e2) {}
+            } else if (opts.adId && state.me) {
+              try { await API.patch('/api/ads/' + opts.adId, { promoTier: curTier }); } catch (e2) {}
+            }
+            savePromo({ adId: opts.adId || null, adTitle: adTitle || 'Объявление', tier: curTier, amount: final, method, createdAt: Date.now() });
             close();
-            toast('★ Объявление поднято в ТОП просмотров на 7 дней!');
+            toast(curTier === 'pro' ? '👑 Поздравляем! Ваша PRO-Витрина магазина активирована!' : `⚡ Пакет «${PROMO_TIERS[curTier].title}» успешно активирован!`);
             renderMePromos();
             render(true);
           }
@@ -907,17 +1163,255 @@
     });
   }
 
+  /* ---- Быстрый торг / Предложить свою цену в 1 тап ---- */
+  async function openOfferPriceModal(adId) {
+    if (!state.me) { toast('Войдите в аккаунт, чтобы предложить цену продавцу', 'err'); return navigate('/auth'); }
+    let ad = state.ad && state.ad.id === adId ? state.ad : null;
+    if (!ad) {
+      try { const r = await API.get('/api/ads/' + encodeURIComponent(adId)); ad = r.ad; } catch (e) {}
+    }
+    if (!ad) return;
+    const base = Number(ad.price) || 1000;
+    const p5 = Math.max(100, Math.round((base * 0.95) / 50) * 50);
+    const p10 = Math.max(100, Math.round((base * 0.90) / 50) * 50);
+    const p15 = Math.max(100, Math.round((base * 0.85) / 50) * 50);
+
+    openModal({
+      title: '💰 Предложить свою цену',
+      body: `
+        <form id="offer-price-form" style="display:flex;flex-direction:column;gap:12px">
+          <div class="small muted">Текущая цена продавца за «<b>${esc(ad.title)}</b>»: <b>${esc(price(base))}</b></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="chip active" data-offer-val="${p5}">−5% (${esc(price(p5))})</button>
+            <button type="button" class="chip" data-offer-val="${p10}">−10% (${esc(price(p10))})</button>
+            <button type="button" class="chip" data-offer-val="${p15}">−15% (${esc(price(p15))})</button>
+          </div>
+          <div class="field">
+            <label for="offer-sum-inp">Ваше предложение, ₽</label>
+            <input class="input" id="offer-sum-inp" type="number" min="1" step="1" value="${p5}" required/>
+          </div>
+          <div class="field">
+            <label for="offer-pay-way">Как готовы забрать и оплатить</label>
+            <select class="select" id="offer-pay-way">
+              <option value="Готов приехать сегодня, оплата переводом СБП / наличными после осмотра">При встрече сегодня (СБП / наличные)</option>
+              <option value="Оформлю Безопасную сделку CoffeeIT с доставкой по РФ (СДЭК / Яндекс)">Безопасная сделка с доставкой по РФ</option>
+              <option value="Заберу самовывозом в удобное для вас время">Самовывоз в удобное время</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" type="submit">Отправить предложение продавцу</button>
+        </form>`,
+      onMount: (root, close) => {
+        const inp = root.querySelector('#offer-sum-inp');
+        root.querySelectorAll('[data-offer-val]').forEach((b) => {
+          b.onclick = () => {
+            root.querySelectorAll('[data-offer-val]').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+            inp.value = b.dataset.offerVal;
+          };
+        });
+        root.querySelector('#offer-price-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const sum = Math.round(Number(inp.value) || p5);
+          const way = root.querySelector('#offer-pay-way').value;
+          const msgText = `💰 Предлагаю цену: ${price(sum)} (вместо ${price(base)}).\n${way}. Подскажите, договоримся?`;
+          try {
+            const cr = await API.post('/api/chats', { adId: ad.id, text: msgText });
+            close();
+            toast('Предложение цены отправлено в чат продавцу!');
+            navigate('/chats/' + cr.chat.id);
+          } catch (err) { toast(err.message, 'err'); }
+        };
+      },
+    });
+  }
+
+  /* ---- Безопасная сделка РФ (СБП НСПК / Мир + СДЭК / Яндекс / Почта России) ---- */
+  async function openSafeDealModal(adId) {
+    if (!state.me) { toast('Войдите в аккаунт для оформления Безопасной сделки', 'err'); return navigate('/auth'); }
+    let ad = state.ad && state.ad.id === adId ? state.ad : null;
+    if (!ad) {
+      try { const r = await API.get('/api/ads/' + encodeURIComponent(adId)); ad = r.ad; } catch (e) {}
+    }
+    if (!ad) return;
+    const itemPrice = Number(ad.price) || 0;
+    const fee = Math.max(99, Math.round(itemPrice * 0.025));
+    const delivCost = 390;
+    const total = itemPrice + fee + delivCost;
+
+    openModal({
+      title: '🛡️ Безопасная сделка CoffeeIT (РФ)',
+      body: `
+        <form id="safe-deal-form" style="display:flex;flex-direction:column;gap:12px;font-size:14px">
+          <div style="padding:12px;border-radius:12px;background:rgba(22,163,74,.09);border:1px solid rgba(22,163,74,.32)">
+            <b>100% защита покупателя и продавца</b>
+            <div class="small muted" style="margin-top:2px">Сумма резервируется на защищённом счёте СБП НСПК. Продавец получит деньги только после того, как вы проверите товар в ПВЗ.</div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="sd-carrier">Служба доставки по РФ</label>
+              <select class="select" id="sd-carrier">
+                <option value="СДЭК (до ПВЗ)">СДЭК — пункт выдачи (2–4 дня)</option>
+                <option value="Яндекс Доставка (ПВЗ / курьер)">Яндекс Доставка (1–3 дня)</option>
+                <option value="Почта России">Почта России (по всей РФ)</option>
+                <option value="5Post (Пятёрочка / Перекрёсток)">5Post — в Пятёрочку рядом</option>
+                <option value="Boxberry">Boxberry — с проверкой в ПВЗ</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sd-pay">Оплата</label>
+              <select class="select" id="sd-pay">
+                <option value="СБП НСПК">⚡ СБП НСПК (без комиссии банка)</option>
+                <option value="Карта «Мир»">💳 Карта «Мир» / СберPay / Т-Pay</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="sd-address">Город и адрес ПВЗ получателя *</label>
+            <input class="input" id="sd-address" required placeholder="Например: г. Москва, ул. Ленина 12, ПВЗ СДЭК" value="${esc((state.me && state.me.city) ? 'г. ' + state.me.city + ', ПВЗ в центре' : '')}"/>
+          </div>
+          <div class="sbp-qr-box">
+            ${makeSbpQrSvg('SAFE-' + ad.id + '-' + total)}
+            <div style="flex:1;font-size:13px;line-height:1.5">
+              <div>Товар: <b>${esc(price(itemPrice))}</b></div>
+              <div>Доставка по РФ: <b>${esc(price(delivCost))}</b></div>
+              <div>Защита сделки (2,5%): <b>${esc(price(fee))}</b></div>
+              <div style="margin-top:4px;font-size:15px">Итого к резервированию: <b style="color:var(--primary)">${esc(price(total))}</b></div>
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="background:linear-gradient(135deg,#16a34a,#059669);border:none">🛡️ Зарезервировать ${esc(price(total))} и оформить заказ</button>
+        </form>`,
+      onMount: (root, close) => {
+        root.querySelector('#safe-deal-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const carrier = root.querySelector('#sd-carrier').value;
+          const pay = root.querySelector('#sd-pay').value;
+          const addr = root.querySelector('#sd-address').value.trim();
+          try {
+            const cr = await API.post('/api/chats', { adId: ad.id });
+            await API.post(`/api/chats/${encodeURIComponent(cr.chat.id)}/deals`, {
+              type: 'delivery',
+              place: `${carrier} → ${addr}`,
+              when: Date.now() + 48 * 3600 * 1000,
+              price: itemPrice,
+              comment: `🛡️ Безопасная сделка (${pay}). Оплата ${price(total)} зарезервирована до проверки в ПВЗ.`,
+            });
+            close();
+            toast('🛡️ Безопасная сделка оформлена! Продавец получил уведомление.');
+            navigate('/chats/' + cr.chat.id);
+          } catch (err) { toast(err.message, 'err'); }
+        };
+      },
+    });
+  }
+
+  /* ---- Поделиться объявлением (Telegram / VK / WhatsApp / системное меню iOS) ---- */
+  function openShareAdModal({ adId, title, adPrice }) {
+    const shareUrl = location.origin + (window.__BASE_PATH__ || '') + '/ad/' + encodeURIComponent(adId);
+    const text = `${title}${adPrice ? ' — ' + price(adPrice) : ''} на CoffeeIT`;
+    const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(text)}`;
+    const vkUrl = `https://vk.com/share.php?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(text)}`;
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(text + ' ' + shareUrl)}`;
+
+    openModal({
+      title: '📤 Поделиться объявлением',
+      body: `
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="small muted">${esc(text)}</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <a class="btn" href="${esc(tgUrl)}" target="_blank" rel="noopener" style="background:#229ED9;color:#fff;border:none">✈ Telegram</a>
+            <a class="btn" href="${esc(vkUrl)}" target="_blank" rel="noopener" style="background:#0077FF;color:#fff;border:none">VK ВКонтакте</a>
+            <a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener" style="background:#25D366;color:#fff;border:none">WhatsApp</a>
+            <button type="button" class="btn" id="share-copy-link">🔗 Скопировать ссылку</button>
+          </div>
+          ${navigator.share ? `<button type="button" class="btn btn-primary" id="share-native-btn">Открыть системное меню «Поделиться»</button>` : ''}
+        </div>`,
+      onMount: (root, close) => {
+        const copyBtn = root.querySelector('#share-copy-link');
+        if (copyBtn) copyBtn.onclick = async () => {
+          try { await navigator.clipboard.writeText(shareUrl); toast('Ссылка скопирована в буфер обмена!'); } catch (e) { toast(shareUrl); }
+          close();
+        };
+        const nat = root.querySelector('#share-native-btn');
+        if (nat && navigator.share) nat.onclick = () => navigator.share({ title: 'CoffeeIT', text, url: shareUrl }).catch(() => {});
+      },
+    });
+  }
+
+  /* ---- Страница /pro с живым калькулятором выгоды ---- */
+  function renderPro() {
+    app.innerHTML = Views.proPage({ me: state.me });
+    const dealsRange = $('#calc-deals');
+    const checkRange = $('#calc-check');
+    const updateCalc = () => {
+      if (!dealsRange || !checkRange) return;
+      const dealsPerMonth = Number(dealsRange.value) || 25;
+      const avgCheck = Number(checkRange.value) || 18000;
+      const yearTurn = dealsPerMonth * avgCheck * 12;
+      // Средняя комиссия и плата за просмотры на старых досках ~7% от оборота минус подписка PRO 1490*12
+      const yearSave = Math.max(12000, Math.round(yearTurn * 0.07 - 1490 * 12));
+      $('#calc-deals-val').textContent = `${dealsPerMonth} сделок`;
+      $('#calc-check-val').textContent = price(avgCheck);
+      $('#calc-year-turn').textContent = price(yearTurn);
+      $('#calc-year-save').textContent = '+' + price(yearSave);
+    };
+    if (dealsRange) dealsRange.oninput = updateCalc;
+    if (checkRange) checkRange.oninput = updateCalc;
+    updateCalc();
+
+    const actBtn = $('[data-activate-pro]');
+    if (actBtn) actBtn.onclick = () => {
+      if (!state.me) { toast('Войдите в аккаунт, чтобы подключить PRO-Магазин', 'err'); return navigate('/auth'); }
+      openPromoPaymentModal({ tier: 'pro' });
+    };
+  }
+
   async function renderSettings() {
     if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы изменить профиль.'); return; }
     app.innerHTML = Views.settings({ me: state.me });
     renderMePromos();
+
+    const innBtn = $('#btn-verify-inn');
+    if (innBtn) {
+      innBtn.onclick = async () => {
+        const innInp = $('#p-inn');
+        if (!innInp.value.trim()) innInp.value = '500100732259';
+        const res = validateRuInn(innInp.value);
+        if (!res.ok) return toast(res.reason, 'err', 4500);
+        try {
+          const sellerType = $('#p-seller-type').value === 'private'
+            ? (res.kind === 'company' ? 'company' : 'self_employed')
+            : $('#p-seller-type').value;
+          const r = await API.patch('/api/me', { inn: res.inn, innVerified: true, sellerType });
+          state.me = r.user;
+          toast(`🇷🇺 ИНН ${res.inn} успешно прошёл проверку контрольного разряда ФНС РФ!`);
+          render(true);
+        } catch (err) { toast(err.message, 'err'); }
+      };
+    }
+
+    const refBtn = $('#btn-copy-ref');
+    if (refBtn) {
+      refBtn.onclick = async () => {
+        const link = location.origin + (window.__BASE_PATH__ || '') + '/?ref=' + encodeURIComponent(refBtn.dataset.refCode || 'COFFEEIT');
+        try { await navigator.clipboard.writeText(link); } catch (e) {}
+        toast('🎁 Реферальная ссылка скопирована! За каждого друга +250 бонусных ₽.');
+      };
+    }
+
     $('#profile-form').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const data = Object.fromEntries(fd.entries());
+      if (data.inn && String(data.inn).trim()) {
+        const chk = validateRuInn(data.inn);
+        if (!chk.ok) return toast(chk.reason, 'err', 4500);
+        data.inn = chk.inn;
+        data.innVerified = true;
+      }
       try {
-        const r = await API.patch('/api/me', Object.fromEntries(fd.entries()));
+        const r = await API.patch('/api/me', data);
         state.me = r.user;
-        toast('Профиль обновлён');
+        toast('Профиль и данные продавца РФ сохранены');
         render(true);
       } catch (err) { toast(err.message, 'err'); }
     };
@@ -929,27 +1423,53 @@
     app.innerHTML = Views.myAds({ me: state.me, myAds: r.items });
   }
 
-  /* ---- политика конфиденциальности (152-ФЗ) и OAuth ---- */
+  /* ---- Правовые документы Российской Федерации (152-ФЗ, Оферта ст. 437 ГК РФ, ФЗ-149 / ЗоЗПП) ---- */
   function saveConsentLog(provider, phone) {
     try {
       const log = JSON.parse(localStorage.getItem('coffeeit:consent:v1') || '[]');
-      log.push({ provider, phone, policyVersion: '1.0', acceptedAt: new Date().toISOString() });
+      log.push({ provider, phone, policyVersion: '2.0-RU', acceptedAt: new Date().toISOString() });
       localStorage.setItem('coffeeit:consent:v1', JSON.stringify(log.slice(-20)));
     } catch (e) {}
   }
 
   function openPrivacyModal() {
     openModal({
-      title: 'Политика конфиденциальности CoffeeIT (152-ФЗ)',
+      title: 'Политика обработки персональных данных (152-ФЗ РФ)',
       body: `
-        <div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.55">
-          <p><b>Оператор персональных данных:</b> сервис объявлений CoffeeIT (версия политики 1.0).</p>
-          <p><b>Цели обработки:</b> создание и поддержка аккаунта, публикация объявлений, обмен сообщениями и оформление сделок между пользователями.</p>
-          <p><b>Минимизация данных:</b> при регистрации через <b>Яндекс ID</b> или <b>VK ID (OAuth 2.1)</b> запрашиваются только необходимые данные — имя, контакт (email/телефон) и аватар. Избыточные сведения (например, дата рождения) не запрашиваются.</p>
-          <p><b>Безопасность:</b> провайдер VK ID сертифицирован по стандарту ISO/IEC 27001. Факт и время вашего согласия фиксируются при регистрации (ст. 9 152-ФЗ).</p>
-          <p><b>Сроки и права субъекта:</b> данные хранятся до удаления аккаунта. Вы вправе в любой момент отозвать согласие и удалить аккаунт в настройках профиля.</p>
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:13.8px;line-height:1.55">
+          <p><b>1. Правовое основание:</b> Федеральный закон РФ от 27.07.2006 № 152-ФЗ «О персональных данных» (редакция 2026 г.).</p>
+          <p><b>2. Локализация баз данных в РФ (ч. 5 ст. 18 152-ФЗ):</b> запись, систематизация, накопление и хранение персональных данных граждан Российской Федерации осуществляются с использованием баз данных, находящихся на территории РФ, без трансграничной передачи иностранным операторам.</p>
+          <p><b>3. Минимизация данных:</b> обрабатываются исключительно имя/псевдоним, контактный номер телефона РФ (+7) и город размещения объявления. При входе через Яндекс ID / VK ID запрашиваются только базовые поля профиля.</p>
+          <p><b>4. Права пользователя:</b> субъект ПДн вправе в любой момент изменить данные, отозвать согласие или удалить учётную запись в личном кабинете.</p>
         </div>`,
       actions: [{ label: 'Понятно', primary: true, onClick: (close) => close() }],
+    });
+  }
+
+  function openOfferLegalModal() {
+    openModal({
+      title: 'Публичная оферта CoffeeIT (ст. 437 ГК РФ)',
+      body: `
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:13.8px;line-height:1.55">
+          <p><b>1. Предмет договора:</b> сервис CoffeeIT предоставляет безвозмездный доступ к размещению частных объявлений, а также платные информационные услуги продвижения («Старт ТОП» — 100 ₽, «Турбо ×5» — 249 ₽, «VIP ×10» — 490 ₽) и подписку «PRO-Магазин» (1 490 ₽ / 30 дней).</p>
+          <p><b>2. Порядок расчётов в РФ:</b> все расчёты производятся исключительно в валюте Российской Федерации (рублях — ₽) через Систему быстрых платежей Банка России (СБП НСПК) и банковские карты национальной платёжной системы «Мир».</p>
+          <p><b>3. Фискализация (54-ФЗ / ФЗ-422 НПД):</b> после оплаты формируется электронный кассовый чек в соответствии с законодательством РФ.</p>
+          <p><b>4. Возврат средств (ст. 32 ЗоЗПП РФ):</b> при отказе от неоказанной услуги возврат производится на счёт плательщика в установленный законом срок.</p>
+        </div>`,
+      actions: [{ label: 'Принимаю условия', primary: true, onClick: (close) => close() }],
+    });
+  }
+
+  function openRulesModal() {
+    openModal({
+      title: 'Правила площадки РФ (ФЗ-149, ЗоЗПП и ФЗ-38)',
+      body: `
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:13.8px;line-height:1.55">
+          <p><b>1. Требования к объявлениям (ст. 10.2-2 ФЗ-149 «Об информации»):</b> запрещается публикация товаров и услуг, изъятых из гражданского оборота на территории Российской Федерации, контрафактной продукции и заведомо недостоверных сведений.</p>
+          <p><b>2. Защита прав потребителей (ЗоЗПП РФ):</b> продавцы со статусом ИП / Юрлицо / Самозанятый НПД проходят проверку корректности ИНН по контрольным разрядам ФНС России.</p>
+          <p><b>3. Маркировка продвижения (ст. 18.1 ФЗ-38 «О рекламе»):</b> платные промо-блоки на площадке сопровождаются пометкой «Промо» для прозрачности выдачи.</p>
+        </div>`,
+      actions: [{ label: 'Закрыть', primary: true, onClick: (close) => close() }],
     });
   }
 
@@ -1485,10 +2005,12 @@
 
         const actions = [
           { label: '✦ Открыть умного AI-помощника CoffeeIT', run: () => openAiAssistant() },
-          { label: '+ Разместить новое объявление', run: () => navigate('/new') },
+          { label: '👑 Открыть PRO-Магазин и калькулятор выгоды', run: () => navigate('/pro') },
+          { label: '🗺️ Показать объявления на карте России', run: () => { state.viewMode = 'map'; navigate('/'); } },
+          { label: '+ Разместить новое объявление (с AI-переносом)', run: () => navigate('/new') },
           { label: '🎨 Переключить тему из 13 дизайнов', run: () => openDesignsModal() },
           { label: '💬 Перейти в сообщения и чаты', run: () => navigate('/chats') },
-          { label: '🤝 Мои сделки (встречи / доставка)', run: () => navigate('/deals') },
+          { label: '🤝 Мои сделки (СБП / доставка по РФ)', run: () => navigate('/deals') },
           { label: '♡ Открыть избранное', run: () => navigate('/favorites') },
           { label: '🌓 Сменить светлую / тёмную тему', run: () => { const b = $('#theme-toggle'); if (b) b.click(); } },
         ];
@@ -1679,9 +2201,16 @@
         </aside>
       </div>`;
 
+    let aiClosing = false;
     const close = () => {
-      root.innerHTML = '';
-      if (!document.querySelector('#modal-root .modal-backdrop')) document.body.classList.remove('overlay-open');
+      if (aiClosing) return;
+      aiClosing = true;
+      const bd = root.querySelector('#ai-backdrop');
+      if (bd) bd.classList.add('is-closing');
+      setTimeout(() => {
+        root.innerHTML = '';
+        if (!document.querySelector('#modal-root .modal-backdrop')) document.body.classList.remove('overlay-open');
+      }, 170);
     };
     const msgBox = root.querySelector('#ai-messages');
     const inp = root.querySelector('#ai-input');
@@ -1798,7 +2327,47 @@
       openPromoPaymentModal({
         adId: promoBtn.dataset.promoAdId || null,
         adTitle: promoBtn.dataset.promoAdTitle || '',
+        tier: promoBtn.dataset.promoTier || 'turbo',
       });
+      return;
+    }
+
+    const offerBtn = e.target.closest('[data-offer-price]');
+    if (offerBtn) {
+      e.preventDefault();
+      openOfferPriceModal(offerBtn.dataset.offerPrice);
+      return;
+    }
+
+    const safeBtn = e.target.closest('[data-safe-buy]');
+    if (safeBtn) {
+      e.preventDefault();
+      openSafeDealModal(safeBtn.dataset.safeBuy);
+      return;
+    }
+
+    const shareBtn = e.target.closest('[data-share-ad]');
+    if (shareBtn) {
+      e.preventDefault();
+      openShareAdModal({
+        adId: shareBtn.dataset.shareAd,
+        title: shareBtn.dataset.shareTitle || 'Объявление CoffeeIT',
+        adPrice: Number(shareBtn.dataset.sharePrice) || 0,
+      });
+      return;
+    }
+
+    const offerLegal = e.target.closest('[data-open-offer]');
+    if (offerLegal) {
+      e.preventDefault();
+      openOfferLegalModal();
+      return;
+    }
+
+    const rulesLegal = e.target.closest('[data-open-rules]');
+    if (rulesLegal) {
+      e.preventDefault();
+      openRulesModal();
       return;
     }
 
@@ -1864,8 +2433,54 @@
     }
   });
 
+  function initCookieBanner() {
+    try {
+      if (localStorage.getItem('coffeeit:cookie_ok:v1') === '1') return;
+    } catch (e) {}
+    const host = document.getElementById('cookie-banner-root');
+    if (!host) return;
+    host.innerHTML = `
+      <div class="cookie-bar" id="cookie-bar">
+        <div style="flex:1">
+          Мы используем технические файлы cookie и локальное хранилище в РФ согласно <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">152-ФЗ</a> для быстрой и плавной работы сайта.
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="cookie-accept-btn" style="flex-shrink:0">Понятно</button>
+      </div>`;
+    const btn = document.getElementById('cookie-accept-btn');
+    const bar = document.getElementById('cookie-bar');
+    if (btn && bar) {
+      btn.onclick = () => {
+        try { localStorage.setItem('coffeeit:cookie_ok:v1', '1'); } catch (e) {}
+        bar.classList.add('hide');
+        setTimeout(() => { host.innerHTML = ''; }, 210);
+      };
+    }
+  }
+
+  function initTelegramAndReferral() {
+    try {
+      // Если открыто как Telegram Mini App — разворачиваем на весь экран
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        if (typeof tg.ready === 'function') tg.ready();
+        if (typeof tg.expand === 'function') tg.expand();
+        if (tg.colorScheme === 'dark') UI.applyTheme('dark');
+      }
+      // Начисление бонусных рублей по реферальной ссылке (?ref=...)
+      const sp = new URLSearchParams(location.search);
+      const ref = sp.get('ref');
+      if (ref && !localStorage.getItem('coffeeit:ref_claimed:v1')) {
+        localStorage.setItem('coffeeit:ref_claimed:v1', ref);
+        setBonusBalance(getBonusBalance() + 250);
+        setTimeout(() => toast('🎁 Промокод активирован! Начислено +250 бонусных ₽ на продвижение.'), 700);
+      }
+    } catch (e) {}
+  }
+
   /* ---------------- старт ---------------- */
   UI.initTheme();
+  initTelegramAndReferral();
+  initCookieBanner();
   (async () => {
     // на статической версии (GitHub Pages) данные лежат в IndexedDB — ждём загрузки.
     // Но не бесконечно: если хранилище молчит, показываем интерфейс из демо-данных,

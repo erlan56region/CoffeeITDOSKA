@@ -66,6 +66,12 @@ function publicUser(u) {
   return {
     id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about,
     avatar: u.avatar, createdAt: u.createdAt, verified: u.verified,
+    isPro: !!u.isPro,
+    sellerType: u.sellerType || 'private',
+    inn: u.inn || '',
+    innVerified: !!u.innVerified,
+    shopName: u.shopName || '',
+    shopHours: u.shopHours || '',
     rating: u.ratingCount ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : null,
     reviews: u.ratingCount,
   };
@@ -96,6 +102,10 @@ function adView(ad, viewerId) {
     metro: ad.metro,
     photos: ad.photos || [],
     deals: ad.deals,
+    safeDeal: ad.safeDeal !== false && !!(ad.deals && ad.deals.delivery),
+    allowOffer: ad.allowOffer !== false,
+    deliveryServices: Array.isArray(ad.deliveryServices) ? ad.deliveryServices : (ad.deals && ad.deals.delivery ? ['cdek', 'yandex', 'pochta'] : []),
+    promoTier: ad.promoTier || '',
     status: ad.status,
     views: ad.views || 0,
     createdAt: ad.createdAt,
@@ -134,10 +144,13 @@ function searchAds(params, viewerId) {
   if (q) {
     list = list.filter(a => (a.title + ' ' + a.description + ' ' + a.city + ' ' + a.category).toLowerCase().includes(q));
   }
+  const tierRank = (t) => (t === 'vip' ? 3 : t === 'turbo' ? 2 : t === 'start' ? 1 : 0);
   const sorted = list.slice().sort((a, b) => {
     if (sort === 'price-asc') return a.price - b.price;
     if (sort === 'price-desc') return b.price - a.price;
     if (sort === 'views') return (b.views || 0) - (a.views || 0);
+    const rDiff = tierRank(b.promoTier) - tierRank(a.promoTier);
+    if (rDiff !== 0 && !onlyMine) return rDiff;
     return b.createdAt - a.createdAt;
   });
   return {

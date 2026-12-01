@@ -255,6 +255,12 @@ const repo = {
     if (body.name != null) { if (String(body.name).trim().length < 2) { const e = new Error('Слишком короткое имя'); e.status = 400; throw e; } u.name = String(body.name).trim(); }
     if (body.city != null) u.city = String(body.city).slice(0, 80);
     if (body.about != null) u.about = String(body.about).slice(0, 500);
+    if (body.sellerType != null && ['private', 'self_employed', 'company'].includes(body.sellerType)) u.sellerType = body.sellerType;
+    if (body.inn != null) u.inn = String(body.inn).replace(/\D/g, '').slice(0, 12);
+    if (body.innVerified != null) { u.innVerified = !!body.innVerified; if (u.innVerified) u.verified = true; }
+    if (body.isPro != null) u.isPro = !!body.isPro;
+    if (body.shopName != null) u.shopName = String(body.shopName).trim().slice(0, 80);
+    if (body.shopHours != null) u.shopHours = String(body.shopHours).trim().slice(0, 80);
     if (body.phone != null) {
       const phone = normalizePhone(body.phone);
       if (!phone) { const e = new Error('Некорректный телефон'); e.status = 400; throw e; }
@@ -287,10 +293,13 @@ const repo = {
     if (deal === 'transfer') list = list.filter(a => a.deals && a.deals.transfer);
     if (deal === 'meeting') list = list.filter(a => a.deals && a.deals.meeting);
     if (q) list = list.filter(a => (a.title + ' ' + a.description + ' ' + a.city + ' ' + a.category).toLowerCase().includes(q));
+    const tierRank = (t) => (t === 'vip' ? 3 : t === 'turbo' ? 2 : t === 'start' ? 1 : 0);
     const sorted = list.slice().sort((a, b) => {
       if (sort === 'price-asc') return a.price - b.price;
       if (sort === 'price-desc') return b.price - a.price;
       if (sort === 'views') return (b.views || 0) - (a.views || 0);
+      const rDiff = tierRank(b.promoTier) - tierRank(a.promoTier);
+      if (rDiff !== 0 && !onlyMine) return rDiff;
       return b.createdAt - a.createdAt;
     });
     return {
@@ -336,6 +345,10 @@ const repo = {
         delivery: body.deals ? !!body.deals.delivery : false,
         transfer: body.deals ? !!body.deals.transfer : false,
       },
+      safeDeal: body.safeDeal != null ? !!body.safeDeal : !!(body.deals && body.deals.delivery),
+      allowOffer: body.allowOffer !== false,
+      deliveryServices: Array.isArray(body.deliveryServices) ? body.deliveryServices.slice(0, 6).map(String) : [],
+      promoTier: ['start', 'turbo', 'vip'].includes(body.promoTier) ? body.promoTier : '',
       status: 'active', views: 0, createdAt: Date.now(), updatedAt: Date.now(),
     };
     d.ads.push(ad);
@@ -360,6 +373,10 @@ const repo = {
     }
     if (Array.isArray(body.photos)) ad.photos = body.photos.slice(0, 8);
     if (body.deals) ad.deals = { meeting: !!body.deals.meeting, delivery: !!body.deals.delivery, transfer: !!body.deals.transfer };
+    if (body.safeDeal != null) ad.safeDeal = !!body.safeDeal;
+    if (body.allowOffer != null) ad.allowOffer = !!body.allowOffer;
+    if (Array.isArray(body.deliveryServices)) ad.deliveryServices = body.deliveryServices.slice(0, 6).map(String);
+    if (body.promoTier != null && ['', 'start', 'turbo', 'vip'].includes(body.promoTier)) ad.promoTier = body.promoTier;
     ad.updatedAt = Date.now();
     return { ad: adView(d, ad) };
   },
@@ -526,6 +543,8 @@ function publicUser(u) {
   if (!u) return null;
   return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, avatar: u.avatar,
     createdAt: u.createdAt, verified: u.verified,
+    isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,
+    shopName: u.shopName || '', shopHours: u.shopHours || '',
     rating: u.ratingCount ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : null, reviews: u.ratingCount };
 }
 function adView(d, ad) {
@@ -533,6 +552,10 @@ function adView(d, ad) {
   const owner = d.users.find(u => u.id === ad.ownerId);
   return { id: ad.id, title: ad.title, description: ad.description, price: ad.price, category: ad.category,
     condition: ad.condition, city: ad.city, metro: ad.metro, photos: (ad.photos || []).map(photoUrl), deals: ad.deals,
+    safeDeal: ad.safeDeal !== false && !!(ad.deals && ad.deals.delivery),
+    allowOffer: ad.allowOffer !== false,
+    deliveryServices: Array.isArray(ad.deliveryServices) ? ad.deliveryServices : (ad.deals && ad.deals.delivery ? ['cdek', 'yandex', 'pochta'] : []),
+    promoTier: ad.promoTier || '',
     status: ad.status, views: ad.views || 0, createdAt: ad.createdAt, updatedAt: ad.updatedAt,
     ownerId: ad.ownerId, isMine: !!sid && sid === ad.ownerId,
     favorite: !!sid && d.favorites.some(f => f.userId === sid && f.adId === ad.id), owner: publicUser(owner) };
@@ -712,7 +735,7 @@ BASE_SCRIPT = '''<script>
   var seg = path.split('/').filter(Boolean);
   if (path.charAt(path.length - 1) !== '/' && /\\.[a-z0-9]+$/i.test(path)) seg.pop(); // отрезаем .html файл
   // Отрезаем известные SPA-маршруты с конца пути (/chats, /ad/a_1, /user/u_1, /edit/a_1 и т.п.)
-  var singleRoutes = { chats: 1, deals: 1, favorites: 1, auth: 1, new: 1, my: 1, me: 1, ad: 1, user: 1, edit: 1 };
+  var singleRoutes = { chats: 1, deals: 1, favorites: 1, auth: 1, new: 1, my: 1, me: 1, ad: 1, user: 1, edit: 1, pro: 1 };
   var paramRoutes = { ad: 1, user: 1, edit: 1 };
   if (seg.length >= 2 && paramRoutes[seg[seg.length - 2]]) {
     seg = seg.slice(0, seg.length - 2);
@@ -921,7 +944,7 @@ window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в де
         (target / '.nojekyll').write_text('', encoding='utf-8')
         # Pages отдаёт 404.html на неизвестные пути — это спасает прямые ссылки /ad/<id>
         (target / '404.html').write_text(body, encoding='utf-8')
-        for route in ('chats', 'deals', 'favorites', 'auth', 'new', 'my', 'me', 'ad', 'user', 'edit'):
+        for route in ('chats', 'deals', 'favorites', 'auth', 'new', 'my', 'me', 'ad', 'user', 'edit', 'pro'):
             (target / (route + '.html')).write_text(body, encoding='utf-8')
         for asset in ('manifest.webmanifest', 'icon-180.png', 'icon-512.png'):
             src_asset = ROOT / 'public' / asset
@@ -932,7 +955,7 @@ window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в де
         for img in (ROOT / 'public' / 'seed').glob('*.jpg'):
             (target_seed / img.name).write_bytes(img.read_bytes())
 
-    for route in ('chats', 'deals', 'favorites', 'auth', 'new', 'my', 'me', 'ad', 'user', 'edit'):
+    for route in ('chats', 'deals', 'favorites', 'auth', 'new', 'my', 'me', 'ad', 'user', 'edit', 'pro'):
         (OUT_DIR / (route + '.html')).write_text(body, encoding='utf-8')
 
     # 404.html: при клиентской навигации не нужен, но спасает прямые ссылки вида /ad/xxx
