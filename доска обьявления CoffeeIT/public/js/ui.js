@@ -157,8 +157,11 @@
     });
   }
 
-  /* ---- тема ---- */
+  /* ---- тема (светлый / тёмный режим) ---- */
   const THEME_KEY = 'kopeikino:theme';
+  const MOON_SVG = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+  const SUN_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>';
+
   function syncMetaThemeColor() {
     try {
       const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
@@ -167,19 +170,49 @@
       if (bg) meta.setAttribute('content', bg);
     } catch (e) {}
   }
-  function applyTheme(t) {
-    document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
-    requestAnimationFrame(syncMetaThemeColor);
+
+  function syncThemeBtn(t) {
+    const btn = document.getElementById('theme-toggle');
+    if (!btn) return;
+    const isDark = t === 'dark';
+    btn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    const lbl = isDark ? 'Переключить на светлый режим' : 'Переключить на тёмный режим';
+    btn.setAttribute('title', lbl);
+    btn.setAttribute('aria-label', lbl);
   }
+
+  function applyTheme(t, showToast) {
+    const next = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.style.colorScheme = next;
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    syncThemeBtn(next);
+    requestAnimationFrame(syncMetaThemeColor);
+    if (showToast) {
+      toast(next === 'dark' ? '🌙 Тёмный режим включён' : '☀️ Светлый режим включён');
+    }
+  }
+
+  let themeDelegated = false;
   function initTheme() {
     let t = 'light';
-    try { t = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
-    applyTheme(t);
-    const btn = document.getElementById('theme-toggle');
-    if (btn) btn.onclick = () => {
-      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-    };
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') t = saved;
+      else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+    } catch (e) {}
+    applyTheme(t, false);
+    if (!themeDelegated) {
+      themeDelegated = true;
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('#theme-toggle');
+        if (!btn) return;
+        e.preventDefault();
+        const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        applyTheme(cur === 'dark' ? 'light' : 'dark', true);
+      });
+    }
   }
 
   /* ---- чтение файлов в dataURL ---- */

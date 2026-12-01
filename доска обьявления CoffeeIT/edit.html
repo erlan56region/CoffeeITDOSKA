@@ -1439,6 +1439,138 @@ details.ai-import-box[open] > summary{margin-bottom:10px}
 .side-sublink:hover{color:var(--text);background:var(--bg2)}
 .side-sublink.active{color:var(--primary);font-weight:700;background:color-mix(in srgb,var(--primary) 10%,transparent)}
 
+/* ---------------- Исправление светлого / тёмного и чёрно-белого режимов ---------------- */
+html[data-theme="light"]{
+  color-scheme:light;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#121316;
+  --bg2:#1b1d22;
+  --card:#1f2229;
+  --text:#f4f4f6;
+  --muted:#9ea4b0;
+  --border:#2f3440;
+  --shadow:0 12px 32px rgba(0,0,0,.5);
+}
+
+/* Если выбрано любое светлое оформление и включён тёмный режим — корректно затемняем фон и карточки */
+html[data-design][data-theme="dark"]{
+  --bg:#111318;
+  --bg2:#1a1d24;
+  --card:#1e222b;
+  --text:#f3f4f6;
+  --muted:#9ca3af;
+  --border:#303643;
+  --shadow:0 14px 36px rgba(0,0,0,.55);
+}
+
+/* Если выбрано тёмное оформление (linear, neon, emerald, od-arc) и включён светлый режим — корректно осветляем */
+html[data-design="linear"][data-theme="light"],
+html[data-design="neon"][data-theme="light"],
+html[data-design="emerald"][data-theme="light"],
+html[data-design="od-arc"][data-theme="light"]{
+  --bg:#f6f7fb;
+  --bg2:#eceef5;
+  --card:#ffffff;
+  --text:#111827;
+  --muted:#5b6474;
+  --border:#dfe3ec;
+  --shadow:0 10px 28px rgba(17,24,39,.08);
+}
+html[data-design="linear"][data-theme="light"] .hero,
+html[data-design="emerald"][data-theme="light"] .hero{
+  background:linear-gradient(135deg,var(--card) 0%,var(--bg2) 100%);
+  border:1px solid var(--border);
+}
+html[data-design="neon"][data-theme="light"]{
+  --primary:#0d9488;
+  --primary-h:#0f766e;
+}
+html[data-design="neon"][data-theme="light"] .btn-primary{
+  color:#ffffff;
+}
+html[data-design="od-clay"][data-theme="dark"] .card,
+html[data-design="od-clay"][data-theme="dark"] .ad-card{
+  box-shadow:0 12px 28px rgba(0,0,0,.45);
+}
+html[data-design="brutal"][data-theme="dark"] .card,
+html[data-design="brutal"][data-theme="dark"] .ad-card,
+html[data-design="brutal"][data-theme="dark"] .btn{
+  border-color:#e4e4e7 !important;
+  box-shadow:4px 4px 0 #000000;
+}
+
+/* Строгий чёрно-белый (монохромный) режим */
+html[data-design="mono"][data-theme="light"]{
+  --bg:#f5f5f5;
+  --bg2:#eaeaea;
+  --card:#ffffff;
+  --text:#0a0a0a;
+  --muted:#525252;
+  --border:#d4d4d4;
+  --primary:#111111;
+  --primary-h:#262626;
+  --primary-soft:rgba(17,17,17,.09);
+  --shadow:0 6px 20px rgba(0,0,0,.07);
+}
+html[data-design="mono"][data-theme="dark"]{
+  --bg:#0a0a0a;
+  --bg2:#141414;
+  --card:#1a1a1a;
+  --text:#fafafa;
+  --muted:#a3a3a3;
+  --border:#2e2e2e;
+  --primary:#f5f5f5;
+  --primary-h:#e5e5e5;
+  --primary-soft:rgba(255,255,255,.12);
+  --shadow:0 10px 28px rgba(0,0,0,.65);
+}
+html[data-design="mono"][data-theme="dark"] .btn-primary,
+html[data-design="mono"][data-theme="dark"] .chip.active,
+html[data-design="mono"][data-theme="dark"] .subcat-chip.active,
+html[data-design="mono"][data-theme="dark"] .logo .coin,
+html[data-design="mono"][data-theme="dark"] .ai-fab{
+  color:#0a0a0a !important;
+  background:var(--primary) !important;
+}
+html[data-design="mono"] .hero-grad-text{
+  background:none;
+  -webkit-background-clip:initial;
+  background-clip:initial;
+  color:var(--text);
+}
+
+/* Читаемость форм, селектов и шапки в тёмном режиме */
+select option{
+  background:var(--card);
+  color:var(--text);
+}
+html[data-theme="dark"] body{
+  background-image:
+    radial-gradient(at 12% 0%, rgba(217,119,87,.07) 0px, transparent 48%),
+    radial-gradient(at 88% 8%, rgba(124,58,237,.06) 0px, transparent 45%);
+}
+html[data-theme="dark"] .input,
+html[data-theme="dark"] .select,
+html[data-theme="dark"] .textarea{
+  background:var(--bg2);
+  color:var(--text);
+  border-color:var(--border);
+}
+html[data-theme="dark"] .hero{
+  box-shadow:0 16px 40px rgba(0,0,0,.38);
+}
+@media (max-width:640px){
+  html[data-design="apple"][data-theme="dark"]{
+    --card:#1e222b;
+  }
+  html[data-design="od-arc"][data-theme="light"]{
+    --card:#ffffff;
+  }
+}
+
+
 
 
 
@@ -1572,7 +1704,7 @@ details.ai-import-box[open] > summary{margin-bottom:10px}
     </div>
   </div>
   <div class="container footer-version-row">
-    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 0.1 · в разработке</span>
+    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 0.2 · в разработке</span>
   </div>
 </footer>
 
@@ -2494,8 +2626,11 @@ if (typeof window.EventSource === 'function') {
     });
   }
 
-  /* ---- тема ---- */
+  /* ---- тема (светлый / тёмный режим) ---- */
   const THEME_KEY = 'kopeikino:theme';
+  const MOON_SVG = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+  const SUN_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></svg>';
+
   function syncMetaThemeColor() {
     try {
       const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
@@ -2504,19 +2639,49 @@ if (typeof window.EventSource === 'function') {
       if (bg) meta.setAttribute('content', bg);
     } catch (e) {}
   }
-  function applyTheme(t) {
-    document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
-    requestAnimationFrame(syncMetaThemeColor);
+
+  function syncThemeBtn(t) {
+    const btn = document.getElementById('theme-toggle');
+    if (!btn) return;
+    const isDark = t === 'dark';
+    btn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    const lbl = isDark ? 'Переключить на светлый режим' : 'Переключить на тёмный режим';
+    btn.setAttribute('title', lbl);
+    btn.setAttribute('aria-label', lbl);
   }
+
+  function applyTheme(t, showToast) {
+    const next = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.style.colorScheme = next;
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    syncThemeBtn(next);
+    requestAnimationFrame(syncMetaThemeColor);
+    if (showToast) {
+      toast(next === 'dark' ? '🌙 Тёмный режим включён' : '☀️ Светлый режим включён');
+    }
+  }
+
+  let themeDelegated = false;
   function initTheme() {
     let t = 'light';
-    try { t = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
-    applyTheme(t);
-    const btn = document.getElementById('theme-toggle');
-    if (btn) btn.onclick = () => {
-      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-    };
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') t = saved;
+      else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+    } catch (e) {}
+    applyTheme(t, false);
+    if (!themeDelegated) {
+      themeDelegated = true;
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('#theme-toggle');
+        if (!btn) return;
+        e.preventDefault();
+        const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        applyTheme(cur === 'dark' ? 'light' : 'dark', true);
+      });
+    }
   }
 
   /* ---- чтение файлов в dataURL ---- */
@@ -5794,9 +5959,12 @@ if (typeof window.EventSource === 'function') {
     { id: 'od-cafe', name: '11. Open-Design: Cafe', desc: 'Уютная кофейная дизайн-система из nexu-io/open-design (#5D4432)', swatch: 'linear-gradient(135deg,#f9f7f5,#5d4432,#3e2b1e)' },
     { id: 'od-clay', name: '12. Open-Design: Clay 3D', desc: 'Объёмный 3D Claymorphism с мягкими двойными тенями', swatch: 'linear-gradient(135deg,#eef2ff,#4f46e5,#818cf8)' },
     { id: 'od-arc', name: '13. Open-Design: Arc Glass', desc: 'Космическое стекло с сиреневым свечением (стиль Arc)', swatch: 'linear-gradient(135deg,#0f1021,#a78bfa,#38bdf8)' },
+    { id: 'mono', name: '14. Чёрно-белый (Монохром)', desc: 'Чистый чёрно-белый режим высокой чёткости без цветных акцентов', swatch: 'linear-gradient(135deg,#ffffff 49%,#111111 51%)' },
   ];
 
-  function applyDesign(id) {
+  const DARK_DESIGNS = new Set(['linear', 'neon', 'emerald', 'od-arc']);
+
+  function applyDesign(id, syncThemeMode) {
     const html = document.documentElement;
     if (!id || id === 'default') {
       html.removeAttribute('data-design');
@@ -5804,6 +5972,9 @@ if (typeof window.EventSource === 'function') {
     } else {
       html.setAttribute('data-design', id);
       try { localStorage.setItem('coffeeit:design:v1', id); } catch (e) {}
+      if (syncThemeMode && UI.applyTheme && id !== 'mono') {
+        UI.applyTheme(DARK_DESIGNS.has(id) ? 'dark' : 'light', false);
+      }
     }
     if (UI.syncMetaThemeColor) requestAnimationFrame(UI.syncMetaThemeColor);
   }
@@ -5815,27 +5986,27 @@ if (typeof window.EventSource === 'function') {
   function openDesignsModal() {
     const cur = document.documentElement.getAttribute('data-design') || 'default';
     openModal({
-      title: '13 современных дизайнов CoffeeIT',
+      title: 'Оформление и чёрно-белый режим',
       body: `
         <div style="display:flex;flex-direction:column;gap:12px">
-          <p class="small muted">Нажмите на любой из <b>13 дизайнов</b> — он мгновенно применится ко всему сайту с плавными анимациями. Прокрутите список вниз, чтобы увидеть все 13 тем.</p>
+          <p class="small muted">Выберите любое из <b>14 оформлений</b> (включая строгий чёрно-белый режим). Светлая и тёмная тема переключаются кнопкой 🌙/☀️ в верхней шапке.</p>
           <div class="design-grid">
             ${DESIGNS.map(d => `
               <button type="button" class="design-tile ${cur === d.id ? 'active' : ''}" data-pick-design="${d.id}">
-                <span class="design-swatch" style="background:${d.swatch}"></span>
+                <span class="design-swatch" style="background:${d.swatch};border:1px solid var(--border)"></span>
                 <b style="font-size:13.5px">${UI.esc(d.name)}</b>
                 <span class="small muted" style="font-size:12px;line-height:1.35">${UI.esc(d.desc)}</span>
               </button>`).join('')}
           </div>
-          <button type="button" class="btn btn-sm" data-pick-design="default">Вернуть стандартный дизайн</button>
+          <button type="button" class="btn btn-sm" data-pick-design="default">Вернуть стандартное оформление</button>
         </div>`,
       onMount: (root, close) => {
         root.querySelectorAll('[data-pick-design]').forEach((btn) => {
           btn.onclick = () => {
             const id = btn.dataset.pickDesign;
-            applyDesign(id);
+            applyDesign(id, true);
             const found = DESIGNS.find(x => x.id === id);
-            toast(found ? `Применён дизайн: ${found.name}` : 'Возвращён стандартный дизайн');
+            toast(found ? `Оформление: ${found.name}` : 'Возвращено стандартное оформление');
             close();
           };
         });
