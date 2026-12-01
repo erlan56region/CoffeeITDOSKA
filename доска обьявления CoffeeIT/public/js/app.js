@@ -2062,9 +2062,12 @@
     { id: 'od-cafe', name: '11. Open-Design: Cafe', desc: 'Уютная кофейная дизайн-система из nexu-io/open-design (#5D4432)', swatch: 'linear-gradient(135deg,#f9f7f5,#5d4432,#3e2b1e)' },
     { id: 'od-clay', name: '12. Open-Design: Clay 3D', desc: 'Объёмный 3D Claymorphism с мягкими двойными тенями', swatch: 'linear-gradient(135deg,#eef2ff,#4f46e5,#818cf8)' },
     { id: 'od-arc', name: '13. Open-Design: Arc Glass', desc: 'Космическое стекло с сиреневым свечением (стиль Arc)', swatch: 'linear-gradient(135deg,#0f1021,#a78bfa,#38bdf8)' },
+    { id: 'mono', name: '14. Чёрно-белый (Монохром)', desc: 'Чистый чёрно-белый режим высокой чёткости без цветных акцентов', swatch: 'linear-gradient(135deg,#ffffff 49%,#111111 51%)' },
   ];
 
-  function applyDesign(id) {
+  const DARK_DESIGNS = new Set(['linear', 'neon', 'emerald', 'od-arc']);
+
+  function applyDesign(id, syncThemeMode) {
     const html = document.documentElement;
     if (!id || id === 'default') {
       html.removeAttribute('data-design');
@@ -2072,6 +2075,9 @@
     } else {
       html.setAttribute('data-design', id);
       try { localStorage.setItem('coffeeit:design:v1', id); } catch (e) {}
+      if (syncThemeMode && UI.applyTheme && id !== 'mono') {
+        UI.applyTheme(DARK_DESIGNS.has(id) ? 'dark' : 'light', false);
+      }
     }
     if (UI.syncMetaThemeColor) requestAnimationFrame(UI.syncMetaThemeColor);
   }
@@ -2083,27 +2089,27 @@
   function openDesignsModal() {
     const cur = document.documentElement.getAttribute('data-design') || 'default';
     openModal({
-      title: '13 современных дизайнов CoffeeIT',
+      title: 'Оформление и чёрно-белый режим',
       body: `
         <div style="display:flex;flex-direction:column;gap:12px">
-          <p class="small muted">Нажмите на любой из <b>13 дизайнов</b> — он мгновенно применится ко всему сайту с плавными анимациями. Прокрутите список вниз, чтобы увидеть все 13 тем.</p>
+          <p class="small muted">Выберите любое из <b>14 оформлений</b> (включая строгий чёрно-белый режим). Светлая и тёмная тема переключаются кнопкой 🌙/☀️ в верхней шапке.</p>
           <div class="design-grid">
             ${DESIGNS.map(d => `
               <button type="button" class="design-tile ${cur === d.id ? 'active' : ''}" data-pick-design="${d.id}">
-                <span class="design-swatch" style="background:${d.swatch}"></span>
+                <span class="design-swatch" style="background:${d.swatch};border:1px solid var(--border)"></span>
                 <b style="font-size:13.5px">${UI.esc(d.name)}</b>
                 <span class="small muted" style="font-size:12px;line-height:1.35">${UI.esc(d.desc)}</span>
               </button>`).join('')}
           </div>
-          <button type="button" class="btn btn-sm" data-pick-design="default">Вернуть стандартный дизайн</button>
+          <button type="button" class="btn btn-sm" data-pick-design="default">Вернуть стандартное оформление</button>
         </div>`,
       onMount: (root, close) => {
         root.querySelectorAll('[data-pick-design]').forEach((btn) => {
           btn.onclick = () => {
             const id = btn.dataset.pickDesign;
-            applyDesign(id);
+            applyDesign(id, true);
             const found = DESIGNS.find(x => x.id === id);
-            toast(found ? `Применён дизайн: ${found.name}` : 'Возвращён стандартный дизайн');
+            toast(found ? `Оформление: ${found.name}` : 'Возвращено стандартное оформление');
             close();
           };
         });
