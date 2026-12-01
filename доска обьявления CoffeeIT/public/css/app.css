@@ -748,7 +748,7 @@ html[data-theme="dark"] .ad-quick{background:rgba(24,24,27,.72);color:#fff}
 
 /* Плавающая кнопка AI-помощника (FAB) */
 .ai-fab{
-  position:fixed;right:22px;bottom:22px;z-index:85;
+  position:fixed;right:22px;bottom:56px;z-index:85;
   display:inline-flex;align-items:center;gap:9px;
   height:50px;padding:0 18px 0 12px;border-radius:999px;
   background:linear-gradient(135deg,var(--primary) 0%,#7c3aed 100%);
@@ -1291,5 +1291,29 @@ details.ai-import-box > summary{
 }
 details.ai-import-box > summary::-webkit-details-marker{display:none}
 details.ai-import-box[open] > summary{margin-bottom:10px}
+
+/* Плашка версии в самом низу страницы справа снизу */
+.footer-version-row{
+  display:flex;justify-content:flex-end;align-items:center;
+  margin-top:16px;padding-top:12px;
+  border-top:1px dashed var(--border);
+}
+.site-version-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 10px;border-radius:999px;
+  background:var(--card);border:1px solid var(--border);
+  font-size:12px;font-weight:600;color:var(--muted);
+  letter-spacing:.01em;
+}
+.site-version-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:#f59e0b;flex-shrink:0;
+}
+@media (max-width:640px){
+  .footer{
+    padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 
 
