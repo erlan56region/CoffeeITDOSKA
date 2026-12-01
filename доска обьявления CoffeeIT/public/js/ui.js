@@ -67,8 +67,8 @@
       el.title = 'Нажмите, чтобы закрыть';
       el.addEventListener('click', () => el.remove());
     }
-    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, life);
-    setTimeout(() => el.remove(), life + 400);
+    setTimeout(() => { el.classList.add('toast-out'); }, life);
+    setTimeout(() => el.remove(), life + 260);
   }
 
   /* ---- модальное окно ---- */
@@ -83,6 +83,7 @@
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML = `
       <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title || 'Диалог')}">
+        <div class="modal-sheet-grabber" aria-hidden="true"></div>
         <div class="modal-head"><strong>${esc(title || '')}</strong>
           <button class="icon-btn" data-close aria-label="Закрыть">${icons.x}</button></div>
         <div class="modal-body">${body || ''}</div>
@@ -101,13 +102,21 @@
     };
     const focusables = () => Array.from(backdrop.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
       .filter(isVisible);
+    let closed = false;
     const close = () => {
-      root.innerHTML = '';
-      if (!document.getElementById('ai-backdrop')) document.body.classList.remove('overlay-open');
+      if (closed) return;
+      closed = true;
       document.removeEventListener('keydown', onKey);
-      // возвращаем фокус туда, откуда диалог открыли
-      if (modalOpener && modalOpener.focus) { try { modalOpener.focus(); } catch (e) {} }
+      const opener = modalOpener;
       modalOpener = null;
+      backdrop.classList.add('is-closing');
+      setTimeout(() => {
+        if (backdrop.parentNode === root) root.removeChild(backdrop);
+        if (!root.children.length && !document.getElementById('ai-backdrop')) {
+          document.body.classList.remove('overlay-open');
+        }
+        if (opener && opener.focus) { try { opener.focus(); } catch (e) {} }
+      }, 170);
     };
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop || e.target.closest('[data-close]')) close();

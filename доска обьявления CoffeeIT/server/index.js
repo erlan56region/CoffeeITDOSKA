@@ -331,6 +331,10 @@ async function api(req, res, pathname, query) {
       const adId = b.adId ? String(b.adId) : null;
       const adTitle = String(b.adTitle || 'Объявление').trim().slice(0, 120);
       const payMethod = b.method === 'card' ? 'bank_card' : 'sbp';
+      const tier = ['start', 'turbo', 'vip', 'pro'].includes(b.tier) ? b.tier : 'turbo';
+      const tierPrices = { start: 100, turbo: 249, vip: 490, pro: 1490 };
+      const tierDays = { start: 3, turbo: 7, vip: 14, pro: 30 };
+      const rub = tierPrices[tier] || 249;
       if (!ykAuth) {
         return json(res, 503, {
           error: 'Платёжный шлюз СБП (ЮKassa) не настроен на сервере. Задайте YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY.',
@@ -348,15 +352,17 @@ async function api(req, res, pathname, query) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          amount: { value: '100.00', currency: 'RUB' },
+          amount: { value: `${rub}.00`, currency: 'RUB' },
           capture: true,
           payment_method_data: { type: payMethod },
           confirmation: {
             type: 'redirect',
             return_url: `${proto}://${host}/me?promo_check=${encodeURIComponent(idempotenceKey)}`,
           },
-          description: `Продвижение в ТОП (7 дней): ${adTitle}`,
-          metadata: { userId: user.id, adId: adId || '', adTitle, orderKey: idempotenceKey },
+          description: tier === 'pro'
+            ? `Подписка PRO-Магазин CoffeeIT (30 дней)`
+            : `Продвижение CoffeeIT (${tier.toUpperCase()}, ${tierDays[tier]} дн.): ${adTitle}`,
+          metadata: { userId: user.id, adId: adId || '', adTitle, tier, orderKey: idempotenceKey },
         }),
       });
       const ykData = await ykRes.json().catch(() => ({}));
@@ -371,8 +377,9 @@ async function api(req, res, pathname, query) {
         userId: user.id,
         adId,
         adTitle,
+        tier,
         method: payMethod === 'bank_card' ? 'card' : 'sbp',
-        amount: 100,
+        amount: rub,
         status: 'pending',
         createdAt: Date.now(),
       });
@@ -445,6 +452,17 @@ async function api(req, res, pathname, query) {
       }
       if (b.city != null) user.city = String(b.city).slice(0, 80);
       if (b.about != null) user.about = String(b.about).slice(0, 500);
+      if (b.sellerType != null && ['private', 'self_employed', 'company'].includes(b.sellerType)) {
+        user.sellerType = b.sellerType;
+      }
+      if (b.inn != null) user.inn = String(b.inn).replace(/\D/g, '').slice(0, 12);
+      if (b.innVerified != null) {
+        user.innVerified = !!b.innVerified;
+        if (user.innVerified) user.verified = true;
+      }
+      if (b.isPro != null) user.isPro = !!b.isPro;
+      if (b.shopName != null) user.shopName = String(b.shopName).trim().slice(0, 80);
+      if (b.shopHours != null) user.shopHours = String(b.shopHours).trim().slice(0, 80);
       if (b.phone != null) {
         const phone = S.normalizePhone(b.phone);
         if (!phone) return json(res, 400, { error: 'Некорректный телефон' });
@@ -505,6 +523,10 @@ async function api(req, res, pathname, query) {
           delivery: b.deals ? !!b.deals.delivery : false,
           transfer: b.deals ? !!b.deals.transfer : false,
         },
+        safeDeal: b.safeDeal != null ? !!b.safeDeal : !!(b.deals && b.deals.delivery),
+        allowOffer: b.allowOffer !== false,
+        deliveryServices: Array.isArray(b.deliveryServices) ? b.deliveryServices.slice(0, 6).map(String) : [],
+        promoTier: ['start', 'turbo', 'vip'].includes(b.promoTier) ? b.promoTier : '',
         status: 'active', views: 0, createdAt: Date.now(), updatedAt: Date.now(),
       };
       db().ads.push(ad);
@@ -560,6 +582,10 @@ async function api(req, res, pathname, query) {
         });
       }
       if (b.deals) ad.deals = { meeting: !!b.deals.meeting, delivery: !!b.deals.delivery, transfer: !!b.deals.transfer };
+      if (b.safeDeal != null) ad.safeDeal = !!b.safeDeal;
+      if (b.allowOffer != null) ad.allowOffer = !!b.allowOffer;
+      if (Array.isArray(b.deliveryServices)) ad.deliveryServices = b.deliveryServices.slice(0, 6).map(String);
+      if (b.promoTier != null && ['', 'start', 'turbo', 'vip'].includes(b.promoTier)) ad.promoTier = b.promoTier;
       ad.updatedAt = Date.now();
       save();
       return json(res, 200, { ad: S.adView(ad, user.id) });
