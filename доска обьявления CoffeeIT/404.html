@@ -1343,7 +1343,7 @@ details.ai-import-box[open] > summary{margin-bottom:10px}
     });
   });
 })();
-</script></head>
+</script><script>window.__DEEP_LINK__ = true;</script></head>
 <body>
 
 <a class="skip-link" href="#app">Перейти к содержимому</a>
@@ -4572,6 +4572,7 @@ if (typeof window.EventSource === 'function') {
   function hasUnlockedPro() {
     if (!state.me) return false;
     if (state.me.isPro) return true;
+    if (state.counts && Number(state.counts.promos) >= 1) return true;
     return getUserPromos().length >= 1;
   }
   function savePromo(entry) {
