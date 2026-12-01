@@ -29,7 +29,7 @@
     return `
     <article class="ad-card" data-ad-id="${esc(ad.id)}">
       <a class="ad-thumb" href="/ad/${esc(ad.id)}" data-link>
-        ${cover ? `<img src="${esc(cover)}" alt="${esc(ad.title)}" loading="lazy"/>` : noPhoto(ad.title)}
+        ${cover ? `<img src="${esc(cover)}" alt="${esc(ad.title)}" loading="lazy" decoding="async"/>` : noPhoto(ad.title)}
         ${promoted && (!ad.status || ad.status === 'active') ? `<span class="pill gold" style="position:absolute;left:8px;top:8px;font-weight:700">★ ТОП</span>` : ''}
         ${ad.status && ad.status !== 'active' ? `<span class="pill ${ad.status === 'sold' ? 'gold' : 'red'}" style="position:absolute;left:8px;top:8px">${ad.status === 'sold' ? 'Продано' : 'В архиве'}</span>` : ''}
         ${ad.condition && ad.condition !== 'Б/у' ? `<span class="ad-cond-badge">${esc(ad.condition)}</span>` : ''}

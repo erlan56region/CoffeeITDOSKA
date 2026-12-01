@@ -380,7 +380,9 @@ html[data-design] .ad-card:hover{transform:translateY(-4px)}
 
 /* 1. Apple Glass */
 html[data-design="apple"]{--bg:#f5f5f7;--bg2:#e8e8ed;--card:rgba(255,255,255,.78);--text:#1d1d1f;--muted:#6e6e73;--border:rgba(0,0,0,.08);--primary:#0071e3;--primary-h:#005bb5;--primary-soft:rgba(0,113,227,.10);--radius:22px;--shadow:0 12px 32px rgba(0,0,0,.08)}
-html[data-design="apple"] .header,html[data-design="apple"] .card,html[data-design="apple"] .ad-card{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+@media (min-width:641px){
+  html[data-design="apple"] .header,html[data-design="apple"] .card,html[data-design="apple"] .ad-card{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+}
 
 /* 2. Stripe Mesh */
 html[data-design="stripe"]{--bg:#f6f9fc;--bg2:#e9eef5;--card:#ffffff;--text:#0a2540;--muted:#425466;--border:#e2e8f0;--primary:#635bff;--primary-h:#4b42e8;--primary-soft:rgba(99,91,255,.10);--radius:16px}
@@ -426,7 +428,9 @@ html[data-design="od-clay"] .card,html[data-design="od-clay"] .ad-card{box-shado
 
 /* 13. Open-Design: Arc Browser (градиентное стекло) */
 html[data-design="od-arc"]{--bg:#0f1021;--bg2:#181a33;--card:rgba(26,29,56,.78);--text:#f8fafc;--muted:#94a3b8;--border:rgba(167,139,250,.22);--primary:#a78bfa;--primary-h:#8b5cf6;--primary-soft:rgba(167,139,250,.16);--radius:22px}
-html[data-design="od-arc"] .header,html[data-design="od-arc"] .card,html[data-design="od-arc"] .ad-card{backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+@media (min-width:641px){
+  html[data-design="od-arc"] .header,html[data-design="od-arc"] .card,html[data-design="od-arc"] .ad-card{backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+}
 
 .design-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (max-width:520px){.design-grid{grid-template-columns:1fr}}
@@ -823,4 +827,108 @@ html[data-theme="dark"] .ad-quick{background:rgba(24,24,27,.72);color:#fff}
   .btn-ai-head{padding:0 10px}
   .ai-fab{right:14px;bottom:calc(84px + env(safe-area-inset-bottom, 0px));width:48px;height:48px;padding:0;justify-content:center}
   .ad-quick{opacity:1;transform:none;width:30px;height:30px;right:44px}
+}
+
+/* ---- iOS / iPhone & Android 60fps Performance + Safe-Area Polish ---- */
+body.overlay-open{
+  overflow:hidden;
+  overscroll-behavior:none;
+}
+.header{
+  padding-top:env(safe-area-inset-top, 0px);
+  padding-left:env(safe-area-inset-left, 0px);
+  padding-right:env(safe-area-inset-right, 0px);
+}
+.ai-head{
+  padding-top:calc(14px + env(safe-area-inset-top, 0px));
+}
+.ai-drawer{
+  height:100vh;
+  height:100dvh;
+  overscroll-behavior:contain;
+}
+.ai-messages,.messages,.chat-list{
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+}
+
+/* Отключаем «залипшие» hover-эффекты на сенсорных экранах (iPhone / Android) */
+@media (hover: none), (pointer: coarse){
+  .ad-card:hover,.cat-pill:hover,.story-item:hover,.btn-primary:hover,.bento-ai-card:hover,.design-tile:hover,.ai-fab:hover{
+    transform:none !important;
+  }
+  .ad-card:hover .ad-thumb img{transform:none !important}
+  .btn-primary:hover::after{animation:none !important}
+  .ad-card:active,.cat-pill:active,.story-item:active,.bento-ai-card:active{
+    transform:scale(.98) !important;
+    transition:transform .1s ease !important;
+  }
+}
+
+/* Оптимизация плавности 60fps и раскладки шапки/чата/тостов на iPhone (включая SE 320px и Pro Max) */
+@media (max-width:640px){
+  /* Safari iOS перерисовывает fixed-фон на каждый пиксель скролла — отключаем fixed attachment */
+  body{
+    background-attachment:scroll !important;
+    min-height:100dvh;
+  }
+  /* Убираем лишние GPU-слои blur на десятках карточек при скролле */
+  .bento-stat,html[data-design="apple"] .card,html[data-design="apple"] .ad-card,html[data-design="od-arc"] .card,html[data-design="od-arc"] .ad-card{
+    backdrop-filter:none !important;
+    -webkit-backdrop-filter:none !important;
+  }
+  html[data-design="apple"]{--card:#ffffff}
+  html[data-design="od-arc"]{--card:#181a33}
+  .ad-card{content-visibility:auto;contain-intrinsic-size:180px 260px}
+
+  /* В шапке на телефоне оставляем логотип + Помощника + Сторис + Тему + Аккаунт,
+     так как Главная / Избранное / Подать / Чаты / Профиль уже есть в нижнем таб-баре */
+  .header-actions a[href$="/favorites"],
+  .header-actions a[href$="/chats"],
+  .header-actions .btn-post{
+    display:none !important;
+  }
+  .header [data-stories-dev] span:last-child{
+    display:inline !important;
+    font-size:13px;
+  }
+  .header [data-stories-dev]{
+    padding:0 10px;
+    min-height:40px;
+  }
+  .header .icon-btn,.header .btn-sm{
+    min-height:40px;
+  }
+  .icon-btn{min-width:40px}
+
+  /* Компактная строка поиска без вылета за края на 320px–390px */
+  .search{padding:3px 4px 3px 12px;gap:6px}
+  .search input{height:38px;padding:0 4px;min-width:0}
+  .search .btn-primary{min-height:38px;height:38px;padding:0 14px;font-size:14px}
+
+  /* Панель чата: точная высота с учётом шапки и нижнего таб-бара iPhone */
+  .chat-panel{
+    height:calc(100dvh - 190px - env(safe-area-inset-bottom, 0px));
+    min-height:360px;
+  }
+
+  /* Тосты поднимаем над нижним таб-баром и кнопкой помощника */
+  .toasts{
+    left:12px;right:12px;
+    bottom:calc(82px + env(safe-area-inset-bottom, 0px));
+    align-items:stretch;
+  }
+  .toast{text-align:center}
+
+  /* Выпадающее меню пользователя не выходит за левый край узкого экрана */
+  #user-menu{
+    right:0;
+    max-width:calc(100vw - 24px);
+  }
+}
+
+@media (max-width:374px){
+  .header [data-stories-dev] span:last-child{display:none !important}
+  .logo-text{font-size:17px}
+  .coin{width:34px;height:34px;font-size:18px}
 }

@@ -78,6 +78,7 @@
     const root = document.getElementById('modal-root');
     root.innerHTML = '';
     modalOpener = document.activeElement;
+    document.body.classList.add('overlay-open');
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML = `
@@ -102,6 +103,7 @@
       .filter(isVisible);
     const close = () => {
       root.innerHTML = '';
+      if (!document.getElementById('ai-backdrop')) document.body.classList.remove('overlay-open');
       document.removeEventListener('keydown', onKey);
       // возвращаем фокус туда, откуда диалог открыли
       if (modalOpener && modalOpener.focus) { try { modalOpener.focus(); } catch (e) {} }
@@ -123,10 +125,11 @@
     }
     document.addEventListener('keydown', onKey);
     if (onMount) onMount(backdrop, close);
-    // фокус — на первое поле диалога (или на кнопку закрытия)
+    // На тач-экранах (iPhone / Android) не открываем клавиатуру автоматически при открытии окна
+    const isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
     const list = focusables();
-    const input = list.find((el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-    try { (input || list[0] || backdrop).focus(); } catch (e) {}
+    const input = !isTouch && list.find((el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    try { (input || backdrop.querySelector('[data-close]') || list[0] || backdrop).focus(); } catch (e) {}
     return { close, el: backdrop };
   }
 
@@ -147,9 +150,18 @@
 
   /* ---- тема ---- */
   const THEME_KEY = 'kopeikino:theme';
+  function syncMetaThemeColor() {
+    try {
+      const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
+      if (!meta) return;
+      const bg = window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (bg) meta.setAttribute('content', bg);
+    } catch (e) {}
+  }
   function applyTheme(t) {
     document.documentElement.setAttribute('data-theme', t);
     try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    requestAnimationFrame(syncMetaThemeColor);
   }
   function initTheme() {
     let t = 'light';
@@ -192,6 +204,6 @@
 
   window.UI = {
     esc, price, compact, timeAgo, dateTime, clock, initials, icons,
-    toast, modal, confirmDialog, initTheme, applyTheme, compressImage, readFileAsDataUrl,
+    toast, modal, confirmDialog, initTheme, applyTheme, syncMetaThemeColor, compressImage, readFileAsDataUrl,
   };
 })();
