@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-<meta name="theme-color" content="#16a34a"/>
+<meta name="theme-color" content="#faf8f3" id="meta-theme-color"/>
+<meta name="color-scheme" content="light dark"/>
+<meta name="format-detection" content="telephone=no"/>
+<meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="CoffeeIT"/>
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"/>
 <link rel="manifest" href="manifest.webmanifest"/>
@@ -395,7 +398,9 @@ html[data-design] .ad-card:hover{transform:translateY(-4px)}
 
 /* 1. Apple Glass */
 html[data-design="apple"]{--bg:#f5f5f7;--bg2:#e8e8ed;--card:rgba(255,255,255,.78);--text:#1d1d1f;--muted:#6e6e73;--border:rgba(0,0,0,.08);--primary:#0071e3;--primary-h:#005bb5;--primary-soft:rgba(0,113,227,.10);--radius:22px;--shadow:0 12px 32px rgba(0,0,0,.08)}
-html[data-design="apple"] .header,html[data-design="apple"] .card,html[data-design="apple"] .ad-card{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+@media (min-width:641px){
+  html[data-design="apple"] .header,html[data-design="apple"] .card,html[data-design="apple"] .ad-card{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+}
 
 /* 2. Stripe Mesh */
 html[data-design="stripe"]{--bg:#f6f9fc;--bg2:#e9eef5;--card:#ffffff;--text:#0a2540;--muted:#425466;--border:#e2e8f0;--primary:#635bff;--primary-h:#4b42e8;--primary-soft:rgba(99,91,255,.10);--radius:16px}
@@ -441,7 +446,9 @@ html[data-design="od-clay"] .card,html[data-design="od-clay"] .ad-card{box-shado
 
 /* 13. Open-Design: Arc Browser (градиентное стекло) */
 html[data-design="od-arc"]{--bg:#0f1021;--bg2:#181a33;--card:rgba(26,29,56,.78);--text:#f8fafc;--muted:#94a3b8;--border:rgba(167,139,250,.22);--primary:#a78bfa;--primary-h:#8b5cf6;--primary-soft:rgba(167,139,250,.16);--radius:22px}
-html[data-design="od-arc"] .header,html[data-design="od-arc"] .card,html[data-design="od-arc"] .ad-card{backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+@media (min-width:641px){
+  html[data-design="od-arc"] .header,html[data-design="od-arc"] .card,html[data-design="od-arc"] .ad-card{backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+}
 
 .design-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (max-width:520px){.design-grid{grid-template-columns:1fr}}
@@ -840,6 +847,110 @@ html[data-theme="dark"] .ad-quick{background:rgba(24,24,27,.72);color:#fff}
   .ad-quick{opacity:1;transform:none;width:30px;height:30px;right:44px}
 }
 
+/* ---- iOS / iPhone & Android 60fps Performance + Safe-Area Polish ---- */
+body.overlay-open{
+  overflow:hidden;
+  overscroll-behavior:none;
+}
+.header{
+  padding-top:env(safe-area-inset-top, 0px);
+  padding-left:env(safe-area-inset-left, 0px);
+  padding-right:env(safe-area-inset-right, 0px);
+}
+.ai-head{
+  padding-top:calc(14px + env(safe-area-inset-top, 0px));
+}
+.ai-drawer{
+  height:100vh;
+  height:100dvh;
+  overscroll-behavior:contain;
+}
+.ai-messages,.messages,.chat-list{
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+}
+
+/* Отключаем «залипшие» hover-эффекты на сенсорных экранах (iPhone / Android) */
+@media (hover: none), (pointer: coarse){
+  .ad-card:hover,.cat-pill:hover,.story-item:hover,.btn-primary:hover,.bento-ai-card:hover,.design-tile:hover,.ai-fab:hover{
+    transform:none !important;
+  }
+  .ad-card:hover .ad-thumb img{transform:none !important}
+  .btn-primary:hover::after{animation:none !important}
+  .ad-card:active,.cat-pill:active,.story-item:active,.bento-ai-card:active{
+    transform:scale(.98) !important;
+    transition:transform .1s ease !important;
+  }
+}
+
+/* Оптимизация плавности 60fps и раскладки шапки/чата/тостов на iPhone (включая SE 320px и Pro Max) */
+@media (max-width:640px){
+  /* Safari iOS перерисовывает fixed-фон на каждый пиксель скролла — отключаем fixed attachment */
+  body{
+    background-attachment:scroll !important;
+    min-height:100dvh;
+  }
+  /* Убираем лишние GPU-слои blur на десятках карточек при скролле */
+  .bento-stat,html[data-design="apple"] .card,html[data-design="apple"] .ad-card,html[data-design="od-arc"] .card,html[data-design="od-arc"] .ad-card{
+    backdrop-filter:none !important;
+    -webkit-backdrop-filter:none !important;
+  }
+  html[data-design="apple"]{--card:#ffffff}
+  html[data-design="od-arc"]{--card:#181a33}
+  .ad-card{content-visibility:auto;contain-intrinsic-size:180px 260px}
+
+  /* В шапке на телефоне оставляем логотип + Помощника + Сторис + Тему + Аккаунт,
+     так как Главная / Избранное / Подать / Чаты / Профиль уже есть в нижнем таб-баре */
+  .header-actions a[href$="/favorites"],
+  .header-actions a[href$="/chats"],
+  .header-actions .btn-post{
+    display:none !important;
+  }
+  .header [data-stories-dev] span:last-child{
+    display:inline !important;
+    font-size:13px;
+  }
+  .header [data-stories-dev]{
+    padding:0 10px;
+    min-height:40px;
+  }
+  .header .icon-btn,.header .btn-sm{
+    min-height:40px;
+  }
+  .icon-btn{min-width:40px}
+
+  /* Компактная строка поиска без вылета за края на 320px–390px */
+  .search{padding:3px 4px 3px 12px;gap:6px}
+  .search input{height:38px;padding:0 4px;min-width:0}
+  .search .btn-primary{min-height:38px;height:38px;padding:0 14px;font-size:14px}
+
+  /* Панель чата: точная высота с учётом шапки и нижнего таб-бара iPhone */
+  .chat-panel{
+    height:calc(100dvh - 190px - env(safe-area-inset-bottom, 0px));
+    min-height:360px;
+  }
+
+  /* Тосты поднимаем над нижним таб-баром и кнопкой помощника */
+  .toasts{
+    left:12px;right:12px;
+    bottom:calc(82px + env(safe-area-inset-bottom, 0px));
+    align-items:stretch;
+  }
+  .toast{text-align:center}
+
+  /* Выпадающее меню пользователя не выходит за левый край узкого экрана */
+  #user-menu{
+    right:0;
+    max-width:calc(100vw - 24px);
+  }
+}
+
+@media (max-width:374px){
+  .header [data-stories-dev] span:last-child{display:none !important}
+  .logo-text{font-size:17px}
+  .coin{width:34px;height:34px;font-size:18px}
+}
+
 </style>
 <script>
 (function () {
@@ -964,8 +1075,9 @@ html[data-theme="dark"] .ad-quick{background:rgba(24,24,27,.72);color:#fff}
     <span class="tab-plus">+</span>
     <span>Подать</span>
   </a>
-  <a href="/chats" data-link class="tab-item">
+  <a href="/chats" data-link class="tab-item" style="position:relative">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-5.5A8 8 0 1 1 21 12Z"/></svg>
+    <span class="badge" id="mobile-unread-badge" hidden style="top:2px;right:calc(50% - 20px)">0</span>
     <span>Чаты</span>
   </a>
   <a href="/me" data-link class="tab-item">
@@ -1749,6 +1861,7 @@ if (typeof window.EventSource === 'function') {
     const root = document.getElementById('modal-root');
     root.innerHTML = '';
     modalOpener = document.activeElement;
+    document.body.classList.add('overlay-open');
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     backdrop.innerHTML = `
@@ -1773,6 +1886,7 @@ if (typeof window.EventSource === 'function') {
       .filter(isVisible);
     const close = () => {
       root.innerHTML = '';
+      if (!document.getElementById('ai-backdrop')) document.body.classList.remove('overlay-open');
       document.removeEventListener('keydown', onKey);
       // возвращаем фокус туда, откуда диалог открыли
       if (modalOpener && modalOpener.focus) { try { modalOpener.focus(); } catch (e) {} }
@@ -1794,10 +1908,11 @@ if (typeof window.EventSource === 'function') {
     }
     document.addEventListener('keydown', onKey);
     if (onMount) onMount(backdrop, close);
-    // фокус — на первое поле диалога (или на кнопку закрытия)
+    // На тач-экранах (iPhone / Android) не открываем клавиатуру автоматически при открытии окна
+    const isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
     const list = focusables();
-    const input = list.find((el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-    try { (input || list[0] || backdrop).focus(); } catch (e) {}
+    const input = !isTouch && list.find((el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    try { (input || backdrop.querySelector('[data-close]') || list[0] || backdrop).focus(); } catch (e) {}
     return { close, el: backdrop };
   }
 
@@ -1818,9 +1933,18 @@ if (typeof window.EventSource === 'function') {
 
   /* ---- тема ---- */
   const THEME_KEY = 'kopeikino:theme';
+  function syncMetaThemeColor() {
+    try {
+      const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
+      if (!meta) return;
+      const bg = window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (bg) meta.setAttribute('content', bg);
+    } catch (e) {}
+  }
   function applyTheme(t) {
     document.documentElement.setAttribute('data-theme', t);
     try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    requestAnimationFrame(syncMetaThemeColor);
   }
   function initTheme() {
     let t = 'light';
@@ -1863,7 +1987,7 @@ if (typeof window.EventSource === 'function') {
 
   window.UI = {
     esc, price, compact, timeAgo, dateTime, clock, initials, icons,
-    toast, modal, confirmDialog, initTheme, applyTheme, compressImage, readFileAsDataUrl,
+    toast, modal, confirmDialog, initTheme, applyTheme, syncMetaThemeColor, compressImage, readFileAsDataUrl,
   };
 })();
 
@@ -1900,7 +2024,7 @@ if (typeof window.EventSource === 'function') {
     return `
     <article class="ad-card" data-ad-id="${esc(ad.id)}">
       <a class="ad-thumb" href="/ad/${esc(ad.id)}" data-link>
-        ${cover ? `<img src="${esc(cover)}" alt="${esc(ad.title)}" loading="lazy"/>` : noPhoto(ad.title)}
+        ${cover ? `<img src="${esc(cover)}" alt="${esc(ad.title)}" loading="lazy" decoding="async"/>` : noPhoto(ad.title)}
         ${promoted && (!ad.status || ad.status === 'active') ? `<span class="pill gold" style="position:absolute;left:8px;top:8px;font-weight:700">★ ТОП</span>` : ''}
         ${ad.status && ad.status !== 'active' ? `<span class="pill ${ad.status === 'sold' ? 'gold' : 'red'}" style="position:absolute;left:8px;top:8px">${ad.status === 'sold' ? 'Продано' : 'В архиве'}</span>` : ''}
         ${ad.condition && ad.condition !== 'Б/у' ? `<span class="ad-cond-badge">${esc(ad.condition)}</span>` : ''}
@@ -2776,6 +2900,7 @@ if (typeof window.EventSource === 'function') {
     return state.meta;
   }
 
+  let userMenuDocBound = false;
   function renderUserSlot(counts) {
     const slot = $('#user-slot');
     if (!state.me) {
@@ -2806,7 +2931,13 @@ if (typeof window.EventSource === 'function') {
     const btn = $('#user-menu-btn');
     const menu = $('#user-menu');
     btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
-    document.addEventListener('click', () => { if (menu) menu.hidden = true; });
+    if (!userMenuDocBound) {
+      userMenuDocBound = true;
+      document.addEventListener('click', () => {
+        const m = document.getElementById('user-menu');
+        if (m) m.hidden = true;
+      });
+    }
     $('#logout-btn').onclick = async () => {
       await API.post('/api/auth/logout');
       state.me = null;
@@ -2844,10 +2975,12 @@ if (typeof window.EventSource === 'function') {
     } catch (e) {}
   }
   function setUnread(n) {
-    const b = $('#unread-badge');
-    if (!b) return;
-    if (n > 0) { b.hidden = false; b.textContent = n > 99 ? '99+' : String(n); }
-    else b.hidden = true;
+    ['#unread-badge', '#mobile-unread-badge'].forEach((sel) => {
+      const b = $(sel);
+      if (!b) return;
+      if (n > 0) { b.hidden = false; b.textContent = n > 99 ? '99+' : String(n); }
+      else b.hidden = true;
+    });
   }
   function bumpUnread() { refreshUnread(); }
 
@@ -2875,20 +3008,24 @@ if (typeof window.EventSource === 'function') {
       });
 
       connectEvents();
-      if (path === '/' || path === '') return await renderHome(params);
-      if (path === '/new') return await renderForm(null);
-      if (path.startsWith('/edit/')) return await renderForm(path.split('/')[2]);
-      if (path.startsWith('/ad/')) return await renderAd(path.split('/')[2]);
-      if (path === '/chats') return await renderChats(null);
-      if (path.startsWith('/chats/')) return await renderChats(path.split('/')[2]);
-      if (path === '/deals') return await renderDeals();
-      if (path === '/favorites') return await renderFavorites();
-      if (path === '/auth') return renderAuth();
-      if (path === '/me') return await renderSettings();
-      if (path === '/my') return await renderMyAds();
-      if (path.startsWith('/user/')) return await renderProfile(path.split('/')[2]);
+      let res;
+      if (path === '/' || path === '') res = await renderHome(params);
+      else if (path === '/new') res = await renderForm(null);
+      else if (path.startsWith('/edit/')) res = await renderForm(path.split('/')[2]);
+      else if (path.startsWith('/ad/')) res = await renderAd(path.split('/')[2]);
+      else if (path === '/chats') res = await renderChats(null);
+      else if (path.startsWith('/chats/')) res = await renderChats(path.split('/')[2]);
+      else if (path === '/deals') res = await renderDeals();
+      else if (path === '/favorites') res = await renderFavorites();
+      else if (path === '/auth') res = renderAuth();
+      else if (path === '/me') res = await renderSettings();
+      else if (path === '/my') res = await renderMyAds();
+      else if (path.startsWith('/user/')) res = await renderProfile(path.split('/')[2]);
+      else app.innerHTML = Views.notFound();
 
-      app.innerHTML = Views.notFound();
+      if (!silent) window.scrollTo({ top: 0, behavior: 'auto' });
+      refreshUnread();
+      return res;
     } catch (e) {
       // 404 по адресу (снятое объявление, чужой чат) — это не поломка приложения:
       // показываем понятный экран с переходом на главную, а не «Ошибка: …»
@@ -3186,7 +3323,8 @@ if (typeof window.EventSource === 'function') {
     const form = $('#chat-form');
     if (form) {
       const ta = form.querySelector('textarea');
-      ta.focus();
+      const isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+      if (!isTouch) ta.focus();
       ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
       ta.onkeydown = (ev) => {
         if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); }
@@ -3984,6 +4122,7 @@ if (typeof window.EventSource === 'function') {
       html.setAttribute('data-design', id);
       try { localStorage.setItem('coffeeit:design:v1', id); } catch (e) {}
     }
+    if (UI.syncMetaThemeColor) requestAnimationFrame(UI.syncMetaThemeColor);
   }
   try {
     const savedDesign = localStorage.getItem('coffeeit:design:v1');
@@ -4305,6 +4444,7 @@ if (typeof window.EventSource === 'function') {
   function openAiAssistant(initialPrompt, contextAd) {
     const root = document.getElementById('ai-root');
     if (!root) return;
+    document.body.classList.add('overlay-open');
     root.innerHTML = `
       <div class="ai-backdrop" id="ai-backdrop">
         <aside class="ai-drawer" role="dialog" aria-modal="true" aria-label="AI-помощник CoffeeIT">
@@ -4332,7 +4472,10 @@ if (typeof window.EventSource === 'function') {
         </aside>
       </div>`;
 
-    const close = () => { root.innerHTML = ''; };
+    const close = () => {
+      root.innerHTML = '';
+      if (!document.querySelector('#modal-root .modal-backdrop')) document.body.classList.remove('overlay-open');
+    };
     const msgBox = root.querySelector('#ai-messages');
     const inp = root.querySelector('#ai-input');
 
@@ -4382,7 +4525,10 @@ if (typeof window.EventSource === 'function') {
     };
 
     if (initialPrompt) ask(initialPrompt, contextAd);
-    else setTimeout(() => inp.focus(), 50);
+    else {
+      const isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+      if (!isTouch) setTimeout(() => inp.focus(), 50);
+    }
   }
 
   document.addEventListener('click', async (e) => {

@@ -107,6 +107,7 @@
     return state.meta;
   }
 
+  let userMenuDocBound = false;
   function renderUserSlot(counts) {
     const slot = $('#user-slot');
     if (!state.me) {
@@ -137,7 +138,13 @@
     const btn = $('#user-menu-btn');
     const menu = $('#user-menu');
     btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
-    document.addEventListener('click', () => { if (menu) menu.hidden = true; });
+    if (!userMenuDocBound) {
+      userMenuDocBound = true;
+      document.addEventListener('click', () => {
+        const m = document.getElementById('user-menu');
+        if (m) m.hidden = true;
+      });
+    }
     $('#logout-btn').onclick = async () => {
       await API.post('/api/auth/logout');
       state.me = null;
@@ -175,10 +182,12 @@
     } catch (e) {}
   }
   function setUnread(n) {
-    const b = $('#unread-badge');
-    if (!b) return;
-    if (n > 0) { b.hidden = false; b.textContent = n > 99 ? '99+' : String(n); }
-    else b.hidden = true;
+    ['#unread-badge', '#mobile-unread-badge'].forEach((sel) => {
+      const b = $(sel);
+      if (!b) return;
+      if (n > 0) { b.hidden = false; b.textContent = n > 99 ? '99+' : String(n); }
+      else b.hidden = true;
+    });
   }
   function bumpUnread() { refreshUnread(); }
 
@@ -206,20 +215,24 @@
       });
 
       connectEvents();
-      if (path === '/' || path === '') return await renderHome(params);
-      if (path === '/new') return await renderForm(null);
-      if (path.startsWith('/edit/')) return await renderForm(path.split('/')[2]);
-      if (path.startsWith('/ad/')) return await renderAd(path.split('/')[2]);
-      if (path === '/chats') return await renderChats(null);
-      if (path.startsWith('/chats/')) return await renderChats(path.split('/')[2]);
-      if (path === '/deals') return await renderDeals();
-      if (path === '/favorites') return await renderFavorites();
-      if (path === '/auth') return renderAuth();
-      if (path === '/me') return await renderSettings();
-      if (path === '/my') return await renderMyAds();
-      if (path.startsWith('/user/')) return await renderProfile(path.split('/')[2]);
+      let res;
+      if (path === '/' || path === '') res = await renderHome(params);
+      else if (path === '/new') res = await renderForm(null);
+      else if (path.startsWith('/edit/')) res = await renderForm(path.split('/')[2]);
+      else if (path.startsWith('/ad/')) res = await renderAd(path.split('/')[2]);
+      else if (path === '/chats') res = await renderChats(null);
+      else if (path.startsWith('/chats/')) res = await renderChats(path.split('/')[2]);
+      else if (path === '/deals') res = await renderDeals();
+      else if (path === '/favorites') res = await renderFavorites();
+      else if (path === '/auth') res = renderAuth();
+      else if (path === '/me') res = await renderSettings();
+      else if (path === '/my') res = await renderMyAds();
+      else if (path.startsWith('/user/')) res = await renderProfile(path.split('/')[2]);
+      else app.innerHTML = Views.notFound();
 
-      app.innerHTML = Views.notFound();
+      if (!silent) window.scrollTo({ top: 0, behavior: 'auto' });
+      refreshUnread();
+      return res;
     } catch (e) {
       // 404 по адресу (снятое объявление, чужой чат) — это не поломка приложения:
       // показываем понятный экран с переходом на главную, а не «Ошибка: …»
@@ -517,7 +530,8 @@
     const form = $('#chat-form');
     if (form) {
       const ta = form.querySelector('textarea');
-      ta.focus();
+      const isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+      if (!isTouch) ta.focus();
       ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
       ta.onkeydown = (ev) => {
         if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); }
@@ -1315,6 +1329,7 @@
       html.setAttribute('data-design', id);
       try { localStorage.setItem('coffeeit:design:v1', id); } catch (e) {}
     }
+    if (UI.syncMetaThemeColor) requestAnimationFrame(UI.syncMetaThemeColor);
   }
   try {
     const savedDesign = localStorage.getItem('coffeeit:design:v1');
@@ -1636,6 +1651,7 @@
   function openAiAssistant(initialPrompt, contextAd) {
     const root = document.getElementById('ai-root');
     if (!root) return;
+    document.body.classList.add('overlay-open');
     root.innerHTML = `
       <div class="ai-backdrop" id="ai-backdrop">
         <aside class="ai-drawer" role="dialog" aria-modal="true" aria-label="AI-помощник CoffeeIT">
@@ -1663,7 +1679,10 @@
         </aside>
       </div>`;
 
-    const close = () => { root.innerHTML = ''; };
+    const close = () => {
+      root.innerHTML = '';
+      if (!document.querySelector('#modal-root .modal-backdrop')) document.body.classList.remove('overlay-open');
+    };
     const msgBox = root.querySelector('#ai-messages');
     const inp = root.querySelector('#ai-input');
 
@@ -1713,7 +1732,10 @@
     };
 
     if (initialPrompt) ask(initialPrompt, contextAd);
-    else setTimeout(() => inp.focus(), 50);
+    else {
+      const isTouch = window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+      if (!isTouch) setTimeout(() => inp.focus(), 50);
+    }
   }
 
   document.addEventListener('click', async (e) => {
