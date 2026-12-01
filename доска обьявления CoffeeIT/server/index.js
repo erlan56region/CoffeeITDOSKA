@@ -439,6 +439,7 @@ async function api(req, res, pathname, query) {
           chats: d.chats.filter(c => c.buyerId === user.id || c.sellerId === user.id).length,
           favorites: d.favorites.filter(f => f.userId === user.id).length,
           deals: d.deals.filter(x => (x.fromId === user.id || x.toId === user.id) && !['done', 'canceled', 'declined'].includes(x.status)).length,
+          promos: Array.isArray(d.promos) ? d.promos.filter(p => p.userId === user.id && p.status === 'paid').length : 0,
         },
       });
     }

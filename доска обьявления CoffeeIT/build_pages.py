@@ -939,11 +939,13 @@ window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в де
     if (repo_root / '.git').exists():
         targets.append(repo_root)
 
+    fallback = body.replace('</head>', '<script>window.__DEEP_LINK__ = true;</script></head>')
+
     for target in targets:
         (target / 'index.html').write_text(body, encoding='utf-8')
         (target / '.nojekyll').write_text('', encoding='utf-8')
         # Pages отдаёт 404.html на неизвестные пути — это спасает прямые ссылки /ad/<id>
-        (target / '404.html').write_text(body, encoding='utf-8')
+        (target / '404.html').write_text(fallback, encoding='utf-8')
         for route in ('chats', 'deals', 'favorites', 'auth', 'new', 'my', 'me', 'ad', 'user', 'edit', 'pro'):
             (target / (route + '.html')).write_text(body, encoding='utf-8')
         for asset in ('manifest.webmanifest', 'icon-180.png', 'icon-512.png'):
@@ -958,9 +960,6 @@ window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в де
     for route in ('chats', 'deals', 'favorites', 'auth', 'new', 'my', 'me', 'ad', 'user', 'edit', 'pro'):
         (OUT_DIR / (route + '.html')).write_text(body, encoding='utf-8')
 
-    # 404.html: при клиентской навигации не нужен, но спасает прямые ссылки вида /ad/xxx
-    depth = body.count('/')
-    fallback = body.replace('</head>', '<script>window.__DEEP_LINK__ = true;</script></head>')
     (OUT_DIR / '404.html').write_text(fallback, encoding='utf-8')
     print(f'Собрано: {OUT} ({OUT.stat().st_size / 1024:.0f} КБ) + photos in pages/seed/')
 

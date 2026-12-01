@@ -1068,6 +1068,7 @@
   function hasUnlockedPro() {
     if (!state.me) return false;
     if (state.me.isPro) return true;
+    if (state.counts && Number(state.counts.promos) >= 1) return true;
     return getUserPromos().length >= 1;
   }
   function savePromo(entry) {
