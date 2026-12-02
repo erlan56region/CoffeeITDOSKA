@@ -3724,8 +3724,46 @@
     } catch (e) {}
   }
 
+  let finishSplash = () => {};
+  function initFirstVisitSplash() {
+    const splash = document.getElementById('coffeeit-splash');
+    if (!splash) return;
+    let alreadySeen = false;
+    try {
+      alreadySeen = sessionStorage.getItem('coffeeit:splash_seen:v1') === '1';
+    } catch (e) {}
+
+    if (alreadySeen) {
+      splash.style.transition = 'none';
+      splash.classList.add('is-hide');
+      if (splash.parentNode) splash.parentNode.removeChild(splash);
+      return;
+    }
+
+    try { sessionStorage.setItem('coffeeit:splash_seen:v1', '1'); } catch (e) {}
+    const startedAt = Date.now();
+    let closed = false;
+    const hideNow = () => {
+      if (closed) return;
+      closed = true;
+      splash.classList.add('is-hide');
+      setTimeout(() => {
+        if (splash.parentNode) splash.parentNode.removeChild(splash);
+      }, 400);
+    };
+    // Страховочный таймер, чтобы заставка никогда не зависла даже при медленной сети
+    const failSafe = setTimeout(hideNow, 2400);
+    finishSplash = () => {
+      clearTimeout(failSafe);
+      const elapsed = Date.now() - startedAt;
+      const wait = Math.max(0, 1050 - elapsed);
+      setTimeout(hideNow, wait);
+    };
+  }
+
   /* ---------------- старт ---------------- */
   UI.initTheme();
+  initFirstVisitSplash();
   initTelegramAndReferral();
   initCookieBanner();
   registerPushServiceWorker();
@@ -3743,7 +3781,10 @@
     }
     try {
       const handledRedirect = await handleOAuthReturn();
-      if (handledRedirect) return;
+      if (handledRedirect) {
+        finishSplash();
+        return;
+      }
     } catch (e) {}
     try {
       await render();
@@ -3753,6 +3794,7 @@
       const retry = document.querySelector('[data-retry]');
       if (retry) retry.onclick = (ev) => { ev.preventDefault(); location.reload(); };
     }
+    finishSplash();
     connectEvents();
   })();
 })();

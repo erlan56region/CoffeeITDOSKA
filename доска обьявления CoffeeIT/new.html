@@ -2187,6 +2187,132 @@ html[data-design="mono"] .tg-modal-banner{
   .header-actions{gap:3px}
 }
 
+/* ---------------- Заставка первого входа с вращающейся буквой «C» (v1.0) ---------------- */
+.site-splash{
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--bg);
+  color:var(--text);
+  padding:24px;
+  transition:opacity .38s cubic-bezier(.22,1,.36,1), transform .38s cubic-bezier(.22,1,.36,1), visibility .38s;
+  will-change:opacity,transform;
+}
+.site-splash.is-hide{
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+  transform:scale(1.03);
+}
+.site-splash-inner{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:8px;
+}
+.site-splash-orbit{
+  position:relative;
+  width:96px;
+  height:96px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  margin-bottom:6px;
+}
+.site-splash-ring{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  border:3px solid rgba(22,163,74,.16);
+  border-top-color:var(--primary);
+  border-right-color:rgba(22,163,74,.55);
+  animation:coffeeitSpinRing 1.05s linear infinite;
+}
+.site-splash-coin{
+  width:72px;
+  height:72px;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:conic-gradient(from 210deg,#86efac,var(--primary),#bbf7d0,var(--primary),#86efac);
+  box-shadow:inset 0 0 0 3px rgba(255,255,255,.38), 0 10px 28px rgba(22,163,74,.32);
+}
+.site-splash-letter{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:40px;
+  font-weight:900;
+  line-height:1;
+  color:#ffffff;
+  text-shadow:0 2px 8px rgba(0,0,0,.15);
+  animation:coffeeitSpinC 1.1s cubic-bezier(.45,.05,.55,.95) infinite;
+  will-change:transform;
+}
+.site-splash-brand{
+  font-size:25px;
+  font-weight:900;
+  letter-spacing:-0.025em;
+  line-height:1.15;
+}
+.site-splash-brand-c{
+  display:inline-block;
+  color:var(--primary);
+}
+.site-splash-sub{
+  font-size:13.5px;
+  color:var(--muted);
+  font-weight:500;
+}
+.site-splash-bar{
+  width:136px;
+  height:4px;
+  border-radius:999px;
+  background:var(--bg2);
+  overflow:hidden;
+  margin-top:8px;
+}
+.site-splash-bar span{
+  display:block;
+  width:52%;
+  height:100%;
+  border-radius:999px;
+  background:var(--primary);
+  animation:coffeeitSplashBar 1.1s ease-in-out infinite;
+}
+
+@keyframes coffeeitSpinC{
+  0%{transform:rotate(0deg) scale(1)}
+  50%{transform:rotate(180deg) scale(1.08)}
+  100%{transform:rotate(360deg) scale(1)}
+}
+@keyframes coffeeitSpinRing{
+  to{transform:rotate(360deg)}
+}
+@keyframes coffeeitSplashBar{
+  0%{transform:translateX(-110%)}
+  100%{transform:translateX(210%)}
+}
+
+html[data-design="mono"] .site-splash-coin{
+  background:var(--text) !important;
+  box-shadow:none !important;
+}
+html[data-design="mono"] .site-splash-letter{
+  color:var(--bg) !important;
+  text-shadow:none !important;
+}
+html[data-design="mono"] .site-splash-ring{
+  border-color:var(--border) !important;
+  border-top-color:var(--text) !important;
+}
+
+
 </style>
 <script>
 (function () {
@@ -2220,6 +2346,20 @@ html[data-design="mono"] .tg-modal-banner{
 })();
 </script></head>
 <body>
+
+<div class="site-splash" id="coffeeit-splash" role="status" aria-live="polite" aria-label="Загрузка CoffeeIT">
+  <div class="site-splash-inner">
+    <div class="site-splash-orbit">
+      <span class="site-splash-ring" aria-hidden="true"></span>
+      <span class="site-splash-coin" aria-hidden="true">
+        <span class="site-splash-letter">C</span>
+      </span>
+    </div>
+    <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
+    <div class="site-splash-sub">доска объявлений</div>
+    <div class="site-splash-bar" aria-hidden="true"><span></span></div>
+  </div>
+</div>
 
 <a class="skip-link" href="#app">Перейти к содержимому</a>
 <header class="header">
@@ -2320,7 +2460,7 @@ html[data-design="mono"] .tg-modal-banner{
     </div>
   </div>
   <div class="container footer-version-row">
-    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 0.9 · в разработке</span>
+    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 1.0 · в разработке</span>
   </div>
 </footer>
 
@@ -9391,8 +9531,46 @@ if (typeof window.EventSource === 'function') {
     } catch (e) {}
   }
 
+  let finishSplash = () => {};
+  function initFirstVisitSplash() {
+    const splash = document.getElementById('coffeeit-splash');
+    if (!splash) return;
+    let alreadySeen = false;
+    try {
+      alreadySeen = sessionStorage.getItem('coffeeit:splash_seen:v1') === '1';
+    } catch (e) {}
+
+    if (alreadySeen) {
+      splash.style.transition = 'none';
+      splash.classList.add('is-hide');
+      if (splash.parentNode) splash.parentNode.removeChild(splash);
+      return;
+    }
+
+    try { sessionStorage.setItem('coffeeit:splash_seen:v1', '1'); } catch (e) {}
+    const startedAt = Date.now();
+    let closed = false;
+    const hideNow = () => {
+      if (closed) return;
+      closed = true;
+      splash.classList.add('is-hide');
+      setTimeout(() => {
+        if (splash.parentNode) splash.parentNode.removeChild(splash);
+      }, 400);
+    };
+    // Страховочный таймер, чтобы заставка никогда не зависла даже при медленной сети
+    const failSafe = setTimeout(hideNow, 2400);
+    finishSplash = () => {
+      clearTimeout(failSafe);
+      const elapsed = Date.now() - startedAt;
+      const wait = Math.max(0, 1050 - elapsed);
+      setTimeout(hideNow, wait);
+    };
+  }
+
   /* ---------------- старт ---------------- */
   UI.initTheme();
+  initFirstVisitSplash();
   initTelegramAndReferral();
   initCookieBanner();
   registerPushServiceWorker();
@@ -9410,7 +9588,10 @@ if (typeof window.EventSource === 'function') {
     }
     try {
       const handledRedirect = await handleOAuthReturn();
-      if (handledRedirect) return;
+      if (handledRedirect) {
+        finishSplash();
+        return;
+      }
     } catch (e) {}
     try {
       await render();
@@ -9420,6 +9601,7 @@ if (typeof window.EventSource === 'function') {
       const retry = document.querySelector('[data-retry]');
       if (retry) retry.onclick = (ev) => { ev.preventDefault(); location.reload(); };
     }
+    finishSplash();
     connectEvents();
   })();
 })();
