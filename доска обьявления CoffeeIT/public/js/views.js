@@ -117,7 +117,10 @@
         <button type="button" class="ad-quick" data-quick-ad="${esc(ad.id)}" title="Быстрый просмотр" aria-label="Быстрый просмотр">${icons.eye}</button>
         <button class="ad-fav ${ad.favorite ? 'on' : ''}" data-fav="${esc(ad.id)}" aria-label="В избранное">${icons.heart}</button>` : ''}
       <div class="ad-body">
-        <div class="ad-price">${esc(price(ad.price))}</div>
+        <div class="ad-price">
+          ${esc(price(ad.price))}
+          ${ad.prevPrice && ad.prevPrice > ad.price ? `<span class="ad-price-old" title="Старая цена ${esc(price(ad.prevPrice))}">↓ ${esc(price(ad.prevPrice))}</span>` : ''}
+        </div>
         <a class="ad-name" href="/ad/${esc(ad.id)}" data-link>${esc(ad.title)}</a>
         <div class="ad-tags">
           ${ad.safeDeal ? '<span class="safe-pill" title="Безопасная сделка через СБП">Безопасная сделка</span>' : ''}
@@ -315,6 +318,9 @@
               <div class="muted small">${state.total || 0} объявлений${f.city ? ' · ' + esc(f.city) : ''}${f.deal ? ' · ' + dealLabel(f.deal) : ''}</div>
             </div>
             <div class="chips" style="align-items:center">
+              <button type="button" class="chip save-search-chip ${state.isCurrentSearchSaved ? 'active' : ''}" id="save-search-btn" title="Получать Push-уведомления о новых объявлениях по этому запросу">
+                ${state.isCurrentSearchSaved ? '✓ В подписках' : '🔔 Подписаться'}
+              </button>
               <button type="button" class="chip mobile-filter-btn ${(f.city || f.min || f.max || f.deal || state.filtersOpen) ? 'active' : ''}" id="toggle-filters-btn">
                 Фильтры${(f.city || f.min || f.max || f.deal) ? ' •' : ''}
               </button>
@@ -417,7 +423,10 @@
               <span class="pill">${esc(timeAgo(ad.createdAt))}</span>
             </div>
             <h1>${esc(ad.title)}</h1>
-            <div class="price-big">${esc(price(ad.price))}</div>
+            <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+              <div class="price-big">${esc(price(ad.price))}</div>
+              ${ad.prevPrice && ad.prevPrice > ad.price ? `<span class="ad-price-old" style="font-size:16px">${esc(price(ad.prevPrice))}</span><span class="pill green">↓ Снижена на ${esc(price(ad.prevPrice - ad.price))}</span>` : ''}
+            </div>
 
             <dl class="specs">
               <div class="spec"><dt>Категория</dt><dd>${esc(ad.category)}</dd></div>
@@ -481,6 +490,9 @@
                   <button class="btn" data-fav="${esc(ad.id)}">${icons.heart} ${ad.favorite ? 'В избранном' : 'В избранное'}</button>
                   <button type="button" class="btn" data-share-ad="${esc(ad.id)}" data-share-title="${esc(ad.title)}" data-share-price="${esc(ad.price)}">Поделиться</button>
                 </div>
+                <button type="button" class="btn btn-sm ${state.isSellerSubscribed ? 'btn-sub-active' : ''}" data-sub-seller="${esc(owner.id)}">
+                  ${state.isSellerSubscribed ? '✓ Вы подписаны на продавца' : '🔔 Подписаться на продавца'}
+                </button>
                 <button type="button" class="btn btn-ghost btn-sm" data-ai-analyze="${esc(ad.id)}" style="margin-top:2px"><span class="ai-spark">✦</span> Спросить помощника об объявлении</button>
               `}
             </div>
@@ -774,15 +786,49 @@
     </div>`;
   }
 
-  /* ---------------- избранное ---------------- */
+  /* ---------------- избранное и подписки ---------------- */
   function favorites(state) {
-    if (!state.me) return loginRequired('Войдите, чтобы сохранять объявления в избранное.');
+    if (!state.me) return loginRequired('Войдите, чтобы сохранять объявления и подписываться на снижение цен.');
     const items = state.favorites || [];
+    const searchSubs = state.searchSubs || [];
+    const sellerSubs = state.sellerSubs || [];
     return `
     <div class="container">
-      <div class="page-head"><div><div class="page-title">Избранное</div><div class="muted small">${items.length} объявлений</div></div></div>
+      <div class="page-head">
+        <div>
+          <div class="page-title">Избранное и подписки</div>
+          <div class="muted small">${items.length} сохранённых объявлений · Push о снижении цен и новых товарах</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-sm" data-open-notifs>🔔 Уведомления</button>
+          <a class="btn btn-sm" href="/me?tab=notifications" data-link>Настроить Push</a>
+        </div>
+      </div>
+
+      ${(searchSubs.length || sellerSubs.length) ? `
+      <div class="card card-pad fav-subs-card" style="margin-bottom:18px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <b>🔔 Ваши активные подписки (${searchSubs.length + sellerSubs.length})</b>
+          <span class="small muted">Мы пришлём Push, как только появится подходящее объявление</span>
+        </div>
+        <div class="subs-pill-list">
+          ${searchSubs.map(s => `
+            <div class="sub-chip-item">
+              <a href="${esc(s.url || '/')}" data-link class="sub-chip-link">🔍 ${esc(s.title)}</a>
+              <button type="button" class="sub-chip-del" data-del-search-sub="${esc(s.id)}" title="Отписаться" aria-label="Отписаться">✕</button>
+            </div>
+          `).join('')}
+          ${sellerSubs.map(s => `
+            <div class="sub-chip-item">
+              <a href="/user/${esc(s.sellerId)}" data-link class="sub-chip-link">👤 ${esc((s.seller && (s.seller.shopName || s.seller.name)) || 'Продавец')}</a>
+              <button type="button" class="sub-chip-del" data-sub-seller="${esc(s.sellerId)}" title="Отписаться" aria-label="Отписаться">✕</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>` : ''}
+
       ${items.length ? `<div class="grid">${items.map(a => adCard(a)).join('')}</div>`
-        : `<div class="empty">Здесь пока пусто. Нажмите ♡ на объявлении, чтобы сохранить его.</div>`}
+        : `<div class="empty">Здесь пока пусто. Нажмите ♡ на объявлении, чтобы сохранить его и получать Push-уведомления о снижении цены, или нажмите «🔔 Подписаться» в поиске на главной.</div>`}
     </div>`;
   }
 
@@ -792,24 +838,29 @@
     if (!u) return notFound();
     const isMe = state.me && state.me.id === u.id;
     const isProShop = !!(u.isPro && u.shopName);
+    const isSub = !!(state.isSellerSubscribed || u.subscribed);
+    const subsCnt = Number(u.subscribersCount || 0);
     return `
     <div class="container">
       ${isProShop ? `
         <div class="pro-shop-hero">
           <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
             <div class="avatar lg" style="background:rgba(255,255,255,.16);color:#fff;border:2px solid rgba(251,191,36,.65)">${esc(initials(u.shopName || u.name))}</div>
-            <div style="flex:1;min-width:220px">
+            <div style="flex:1;min-width:200px">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
                 <span class="pill" style="background:rgba(255,255,255,.18);color:#fff;font-weight:700">Витрина продавца</span>
                 ${u.innVerified ? `<span class="pill" style="background:rgba(22,163,74,.28);color:#86efac;border:1px solid rgba(134,239,172,.35)">✓ ИНН подтверждён</span>` : ''}
               </div>
               <div style="font-size:24px;font-weight:900;line-height:1.2">${esc(u.shopName || u.name)}</div>
               <div class="small muted" style="margin-top:4px">
-                📍 ${esc(u.city || 'Россия')}${u.shopHours ? ' · 🕒 ' + esc(u.shopHours) : ''} · ${u.rating ? '★ ' + u.rating + ' (' + u.reviews + ' отзывов)' : 'На площадке'}
+                📍 ${esc(u.city || 'Россия')}${u.shopHours ? ' · 🕒 ' + esc(u.shopHours) : ''} · ${u.rating ? '★ ' + u.rating + ' (' + u.reviews + ' отзывов)' : 'На площадке'}${subsCnt ? ' · подписчиков: ' + subsCnt : ''}
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              ${isMe ? `<a class="btn btn-sm" href="/me?tab=pro" data-link style="background:#fff;color:#111;border:none">Настроить витрину</a>` : (state.me ? `<button class="btn btn-sm" data-review="${esc(u.id)}" style="background:#fff;color:#111;border:none">★ Оставить отзыв</button>` : '')}
+              ${isMe ? `<a class="btn btn-sm" href="/me?tab=pro" data-link style="background:#fff;color:#111;border:none">Настроить витрину</a>` : `
+                <button type="button" class="btn btn-sm" data-sub-seller="${esc(u.id)}" style="background:${isSub ? 'rgba(22,163,74,.92)' : '#fff'};color:${isSub ? '#fff' : '#111'};border:none">${isSub ? '✓ Вы подписаны' : '🔔 Подписаться'}</button>
+                ${state.me ? `<button class="btn btn-sm" data-review="${esc(u.id)}" style="background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.35)">★ Оставить отзыв</button>` : ''}
+              `}
             </div>
           </div>
           ${u.about ? `<p style="margin-top:14px;font-size:14px;line-height:1.5;opacity:.92;max-width:780px">${esc(u.about)}</p>` : ''}
@@ -823,10 +874,13 @@
               ${u.verified ? '<span class="pill green">Телефон подтверждён</span>' : ''}
               ${sellerStatusBadge(u)}
             </div>
-            <div class="small muted">${esc(u.city || '')} · на сайте с ${new Date(u.createdAt).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}</div>
+            <div class="small muted">${esc(u.city || '')} · на сайте с ${new Date(u.createdAt).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}${subsCnt ? ' · подписчиков: ' + subsCnt : ''}</div>
             <div class="small">${u.rating ? '★ ' + u.rating + ' · ' + u.reviews + ' отзывов' : 'Пока нет отзывов'}</div>
           </div>
-          ${isMe ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-sm" href="/me" data-link>Личный кабинет</a><a class="btn btn-sm" href="/my" data-link>Мои объявления</a></div>` : (state.me ? `<button class="btn" data-review="${esc(u.id)}">Оставить отзыв</button>` : '')}
+          ${isMe ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-sm" href="/me" data-link>Личный кабинет</a><a class="btn btn-sm" href="/my" data-link>Мои объявления</a></div>` : `<div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm ${isSub ? 'btn-sub-active' : 'btn-primary'}" data-sub-seller="${esc(u.id)}">${isSub ? '✓ Вы подписаны' : '🔔 Подписаться'}</button>
+            ${state.me ? `<button class="btn btn-sm" data-review="${esc(u.id)}">Оставить отзыв</button>` : ''}
+          </div>`}
         </div>
         ${u.about ? `<div class="card card-pad" style="margin-top:14px"><div class="card-title">О продавце</div><p>${esc(u.about)}</p></div>` : ''}
       `}
@@ -874,9 +928,87 @@
       <div class="cab-tabs" role="tablist" aria-label="Разделы личного кабинета">
         ${isAdmin ? `<button type="button" class="cab-tab ${activeTab === 'admin' ? 'active' : ''}" data-cab-tab="admin">🛡 Админ-панель</button>` : ''}
         <button type="button" class="cab-tab ${activeTab === 'profile' ? 'active' : ''}" data-cab-tab="profile">Профиль</button>
+        <button type="button" class="cab-tab ${activeTab === 'notifications' ? 'active' : ''}" data-cab-tab="notifications">🔔 Уведомления</button>
         <button type="button" class="cab-tab ${activeTab === 'promos' ? 'active' : ''}" data-cab-tab="promos">Продвижение и бонусы</button>
         ${canSeePro ? `<button type="button" class="cab-tab ${activeTab === 'pro' ? 'active' : ''}" data-cab-tab="pro">💼 Бизнес (PRO)</button>` : ''}
-      </div>` + (activeTab === 'admin' && isAdmin ? (() => {
+      </div>` + (activeTab === 'notifications' ? (() => {
+        const prefs = Object.assign({
+          messages: true, savedSearches: true, favoriteUpdates: true, sellerAds: true, deals: true, reviews: true,
+        }, u.pushPrefs || {}, (state.notifBundle && state.notifBundle.pushPrefs) || {});
+        const perm = state.browserPushPerm || 'default';
+        const sSubs = (state.notifBundle && state.notifBundle.searchSubscriptions) || [];
+        const uSubs = (state.notifBundle && state.notifBundle.sellerSubscriptions) || [];
+        const permBadge = perm === 'granted'
+          ? '<span class="pill green">✓ Системные Push включены</span>'
+          : perm === 'denied'
+            ? '<span class="pill red">Заблокированы в браузере</span>'
+            : '<span class="pill">Ожидают включения</span>';
+        const prefRows = [
+          { key: 'messages', title: '💬 Новые сообщения в чатах', desc: 'Сообщения от покупателей и продавцов по объявлениям' },
+          { key: 'savedSearches', title: '🔍 Новые объявления по подписке на поиск', desc: 'Мгновенный пуш при выходе подходящего товара в сохранённом поиске или категории' },
+          { key: 'favoriteUpdates', title: '❤️ Избранные (сохранённые) объявления', desc: 'Снижение цены, изменение стоимости или возвращение товара в продажу' },
+          { key: 'sellerAds', title: '👤 Новые объявления продавцов', desc: 'Публикации от продавцов и магазинов, на которых вы подписаны' },
+          { key: 'deals', title: '🤝 Сделки, встречи и доставка', desc: 'Новые предложения сделки, подтверждение, завершение и отмена' },
+          { key: 'reviews', title: '⭐ Отзывы и активность по вашим объявлениям', desc: 'Новые отзывы покупателей и добавления ваших товаров в избранное' },
+        ];
+        return `
+      <div class="cab-pane notif-settings-pane" style="display:flex;flex-direction:column;gap:16px;max-width:860px">
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <div class="card-title" style="margin:0">Системные Push-уведомления на устройстве</div>
+              <div class="small muted">Работают на телефоне (Android / iPhone PWA на экране «Домой») и на компьютере даже когда вкладка свёрнута</div>
+            </div>
+            ${permBadge}
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${perm !== 'granted' ? `<button type="button" class="btn btn-primary btn-sm" id="btn-enable-browser-push">🔔 Разрешить Push-уведомления</button>` : ''}
+            <button type="button" class="btn btn-sm" id="btn-send-test-push">Проверить тест-пуш</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-open-notifs>Открыть ленту уведомлений</button>
+          </div>
+        </div>
+
+        <form class="card card-pad" id="push-prefs-form" style="display:flex;flex-direction:column;gap:12px">
+          <div class="card-title" style="margin:0">Какие уведомления присылать</div>
+          <div class="push-pref-list">
+            ${prefRows.map((r) => `
+              <label class="push-pref-item">
+                <input type="checkbox" name="${esc(r.key)}" ${prefs[r.key] !== false ? 'checked' : ''}/>
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:14px">${r.title}</div>
+                  <div class="small muted">${r.desc}</div>
+                </div>
+              </label>
+            `).join('')}
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary btn-sm">Сохранить настройки Push</button>
+          </div>
+        </form>
+
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
+          <div class="card-title" style="margin:0">Мои подписки (${sSubs.length + uSubs.length})</div>
+          ${(!sSubs.length && !uSubs.length) ? `
+            <div class="small muted">У вас пока нет активных подписок. Нажмите «🔔 Подписаться» в поиске на главной странице или на странице любого продавца.</div>
+          ` : `
+            <div class="subs-pill-list">
+              ${sSubs.map(s => `
+                <div class="sub-chip-item">
+                  <a href="${esc(s.url || '/')}" data-link class="sub-chip-link">🔍 ${esc(s.title)}</a>
+                  <button type="button" class="sub-chip-del" data-del-search-sub="${esc(s.id)}" title="Удалить подписку">✕</button>
+                </div>
+              `).join('')}
+              ${uSubs.map(s => `
+                <div class="sub-chip-item">
+                  <a href="/user/${esc(s.sellerId)}" data-link class="sub-chip-link">👤 ${esc((s.seller && (s.seller.shopName || s.seller.name)) || 'Продавец')}</a>
+                  <button type="button" class="sub-chip-del" data-sub-seller="${esc(s.sellerId)}" title="Отписаться">✕</button>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      </div>`;
+      })() : '') + (activeTab === 'admin' && isAdmin ? (() => {
         const st = (adminData && adminData.stats) || { realRegistrations: 0, totalUsers: 0, activeAds: 0, totalDeals: 0, byProvider: { phone: 0, yandex: 0, telegram: 0 } };
         const regs = (adminData && adminData.registrations) || [];
         const oa = (adminData && adminData.oauth) || { liveMode: false, yandexClientId: '', telegramBotId: '', telegramBotUsername: '', yandexRedirectUri: '', domain: '' };

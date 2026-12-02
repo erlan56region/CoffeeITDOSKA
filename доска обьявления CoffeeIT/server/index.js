@@ -180,6 +180,27 @@ seed(process.argv.includes('--force-seed'));
   if (changed) save();
 })();
 
+(function ensurePushInfrastructure() {
+  const d = db();
+  let changed = false;
+  d.meta = d.meta || {};
+  if (!Array.isArray(d.notifications)) { d.notifications = []; changed = true; }
+  if (!Array.isArray(d.searchSubscriptions)) { d.searchSubscriptions = []; changed = true; }
+  if (!Array.isArray(d.sellerSubscriptions)) { d.sellerSubscriptions = []; changed = true; }
+  if (!Array.isArray(d.pushSubscriptions)) { d.pushSubscriptions = []; changed = true; }
+  if (!d.meta.vapid || !d.meta.vapid.publicKey) {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', {
+      namedCurve: 'prime256v1',
+      publicKeyEncoding: { type: 'spki', format: 'der' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const rawPub = publicKey.subarray(publicKey.length - 65).toString('base64url');
+    d.meta.vapid = { publicKey: rawPub, privateKeyPem: privateKey };
+    changed = true;
+  }
+  if (changed) save();
+})();
+
 function getEffectiveOAuthConfig() {
   const d = db();
   const saved = (d.meta && d.meta.oauthConfig) || {};
@@ -203,6 +224,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -269,6 +291,73 @@ function publish(userIds, event, payload) {
       try { res.write(data); } catch (e) { set.delete(res); }
     });
   });
+}
+
+function unreadNotificationsCount(userId) {
+  const list = db().notifications || [];
+  let cnt = 0;
+  for (const n of list) {
+    if (n.userId === userId && !n.read) cnt += 1;
+  }
+  return cnt;
+}
+
+function pushNotify(userIds, opts) {
+  const uniqueIds = [...new Set((userIds || []).filter(Boolean))];
+  const created = [];
+  for (const uid of uniqueIds) {
+    const item = S.createNotification(uid, opts);
+    if (item) created.push(item);
+  }
+  if (created.length) {
+    save();
+    for (const item of created) {
+      publish([item.userId], 'notification', {
+        notification: item,
+        unreadCount: unreadNotificationsCount(item.userId),
+      });
+    }
+  }
+  return created;
+}
+
+function dispatchAdPublishedNotifications(ad, authorUser) {
+  if (!ad || ad.status !== 'active') return;
+  const d = db();
+  const notifiedIds = new Set([ad.ownerId]);
+
+  // 1. Подписки на сохранённый поиск
+  const searchSubs = Array.isArray(d.searchSubscriptions) ? d.searchSubscriptions : [];
+  for (const sub of searchSubs) {
+    if (!sub || !sub.userId || notifiedIds.has(sub.userId)) continue;
+    if (S.matchesSavedSearch(ad, sub.filters)) {
+      notifiedIds.add(sub.userId);
+      pushNotify([sub.userId], {
+        category: 'savedSearches',
+        type: 'saved_search_ad',
+        title: 'Новое объявление по вашей подписке',
+        body: `${ad.title} — ${S.fmtRub(ad.price)} (${ad.city}) · «${sub.title}»`,
+        url: `/ad/${ad.id}`,
+        tag: `ad-new-${ad.id}`,
+      });
+    }
+  }
+
+  // 2. Подписки на продавца
+  const sellerSubs = Array.isArray(d.sellerSubscriptions) ? d.sellerSubscriptions : [];
+  const sellerLabel = (authorUser && (authorUser.shopName || authorUser.name)) || 'Продавец';
+  for (const s of sellerSubs) {
+    if (!s || s.sellerId !== ad.ownerId || !s.userId || notifiedIds.has(s.userId)) continue;
+    notifiedIds.add(s.userId);
+    pushNotify([s.userId], {
+      category: 'sellerAds',
+      type: 'seller_ad',
+      title: `Новое у продавца ${sellerLabel}`,
+      body: `${ad.title} — ${S.fmtRub(ad.price)} (${ad.city})`,
+      url: `/ad/${ad.id}`,
+      tag: `ad-new-${ad.id}`,
+    });
+  }
 }
 
 function openStream(req, res, user) {
@@ -1006,6 +1095,16 @@ async function api(req, res, pathname, query) {
             if (ad) ad.promotedUntil = order.promotedUntil;
           }
           save();
+          if (order && order.userId) {
+            pushNotify([order.userId], {
+              category: 'reviews',
+              type: 'promo_paid',
+              title: 'Продвижение активировано',
+              body: order.tier === 'pro' ? 'Подписка PRO Бизнес успешно подключена' : `Объявление «${order.adTitle}» поднято в выдаче`,
+              url: order.adId ? `/ad/${order.adId}` : '/me?tab=promos',
+              tag: `promo-${order.id}`,
+            });
+          }
         }
       }
       return json(res, 200, { ok: true });
@@ -1024,14 +1123,20 @@ async function api(req, res, pathname, query) {
     if (method === 'GET') {
       if (!user) return json(res, 200, { user: null });
       const d = db();
+      const searchSubs = (d.searchSubscriptions || []).filter(s => s.userId === user.id);
+      const sellerSubs = (d.sellerSubscriptions || []).filter(s => s.userId === user.id);
       return json(res, 200, {
         user: S.publicUser(user),
+        followedSellerIds: sellerSubs.map(s => s.sellerId),
+        searchSubSignatures: searchSubs.map(s => s.signature),
         counts: {
           ads: d.ads.filter(x => x.ownerId === user.id && x.status === 'active').length,
           chats: d.chats.filter(c => c.buyerId === user.id || c.sellerId === user.id).length,
           favorites: d.favorites.filter(f => f.userId === user.id).length,
           deals: d.deals.filter(x => (x.fromId === user.id || x.toId === user.id) && !['done', 'canceled', 'declined'].includes(x.status)).length,
           promos: Array.isArray(d.promos) ? d.promos.filter(p => p.userId === user.id && p.status === 'paid').length : 0,
+          notifications: unreadNotificationsCount(user.id),
+          subscriptions: searchSubs.length + sellerSubs.length,
         },
       });
     }
@@ -1056,6 +1161,12 @@ async function api(req, res, pathname, query) {
       if (b.isPro != null) user.isPro = !!b.isPro;
       if (b.shopName != null) user.shopName = String(b.shopName).trim().slice(0, 80);
       if (b.shopHours != null) user.shopHours = String(b.shopHours).trim().slice(0, 80);
+      if (b.pushPrefs && typeof b.pushPrefs === 'object') {
+        user.pushPrefs = Object.assign({}, S.DEFAULT_PUSH_PREFS, user.pushPrefs || {});
+        for (const k of Object.keys(S.DEFAULT_PUSH_PREFS)) {
+          if (b.pushPrefs[k] !== undefined) user.pushPrefs[k] = Boolean(b.pushPrefs[k]);
+        }
+      }
       if (b.phone != null) {
         const phone = S.normalizePhone(b.phone);
         if (!phone) return json(res, 400, { error: 'Некорректный телефон' });
@@ -1067,18 +1178,170 @@ async function api(req, res, pathname, query) {
     }
   }
 
-  /* --- пользователи --- */
-  if (resource === 'users' && a1 && method === 'GET') {
-    const u = db().users.find(x => x.id === a1);
+  /* --- уведомления и Web Push --- */
+  if (resource === 'notifications') {
+    needUser();
+    const d = db();
+    if (!a1 && method === 'GET') {
+      const items = (d.notifications || []).filter(n => n.userId === user.id);
+      const searchSubs = (d.searchSubscriptions || []).filter(s => s.userId === user.id);
+      const sellerSubs = (d.sellerSubscriptions || [])
+        .filter(s => s.userId === user.id)
+        .map((s) => {
+          const seller = d.users.find(u => u.id === s.sellerId);
+          return seller ? { id: s.id, sellerId: s.sellerId, createdAt: s.createdAt, seller: S.publicUser(seller) } : null;
+        })
+        .filter(Boolean);
+      return json(res, 200, {
+        items,
+        unreadCount: items.filter(n => !n.read).length,
+        vapidPublicKey: (d.meta && d.meta.vapid && d.meta.vapid.publicKey) || '',
+        searchSubscriptions: searchSubs,
+        sellerSubscriptions: sellerSubs,
+        pushPrefs: Object.assign({}, S.DEFAULT_PUSH_PREFS, user.pushPrefs || {}),
+      });
+    }
+    if (a1 === 'read' && method === 'POST') {
+      const b = await readBody(req);
+      let changed = false;
+      for (const n of (d.notifications || [])) {
+        if (n.userId !== user.id) continue;
+        if (b.all || (b.id && n.id === b.id)) {
+          if (!n.read) { n.read = true; changed = true; }
+        }
+      }
+      if (changed) save();
+      return json(res, 200, { unreadCount: unreadNotificationsCount(user.id) });
+    }
+    if (!a1 && method === 'DELETE') {
+      d.notifications = (d.notifications || []).filter(n => n.userId !== user.id);
+      save();
+      return json(res, 200, { ok: true, unreadCount: 0 });
+    }
+    if ((a1 === 'prefs' || a1 === 'preferences') && method === 'POST') {
+      const b = await readBody(req);
+      const src = (b && typeof b.pushPrefs === 'object' && b.pushPrefs) ? b.pushPrefs : (b || {});
+      user.pushPrefs = Object.assign({}, S.DEFAULT_PUSH_PREFS, user.pushPrefs || {});
+      for (const k of Object.keys(S.DEFAULT_PUSH_PREFS)) {
+        if (src[k] !== undefined) user.pushPrefs[k] = Boolean(src[k]);
+      }
+      save();
+      return json(res, 200, { pushPrefs: user.pushPrefs });
+    }
+    if (a1 === 'push-subscribe' && method === 'POST') {
+      const b = await readBody(req);
+      const sub = b && b.subscription;
+      if (!sub || !sub.endpoint) return json(res, 400, { error: 'Некорректная Push-подписка браузера' });
+      d.pushSubscriptions = (d.pushSubscriptions || []).filter(s => !(s.userId === user.id && s.endpoint === sub.endpoint));
+      d.pushSubscriptions.push({
+        id: require('./db').id('ps_'),
+        userId: user.id,
+        endpoint: String(sub.endpoint),
+        keys: sub.keys || {},
+        userAgent: String(req.headers['user-agent'] || '').slice(0, 160),
+        createdAt: Date.now(),
+      });
+      save();
+      return json(res, 200, { ok: true });
+    }
+    if (a1 === 'test' && method === 'POST') {
+      const [item] = pushNotify([user.id], {
+        category: 'messages',
+        type: 'test_push',
+        title: 'Push-уведомления CoffeeIT активны',
+        body: 'Вы будете мгновенно получать сообщения, новые объявления по подпискам и снижение цен в избранном.',
+        url: '/',
+        tag: 'coffeeit-test-push',
+        force: true,
+      });
+      return json(res, 200, { ok: true, notification: item, unreadCount: unreadNotificationsCount(user.id) });
+    }
+  }
+
+  /* --- подписки на сохранённый поиск --- */
+  if (resource === 'search-subscriptions') {
+    needUser();
+    const d = db();
+    if (!Array.isArray(d.searchSubscriptions)) d.searchSubscriptions = [];
+    if (!a1 && method === 'GET') {
+      const items = d.searchSubscriptions.filter(s => s.userId === user.id);
+      return json(res, 200, { items });
+    }
+    if (!a1 && method === 'POST') {
+      const b = await readBody(req);
+      const filters = S.normalizeSearchFilters(b.filters || b);
+      const sig = S.searchFiltersSignature(filters);
+      const existingIdx = d.searchSubscriptions.findIndex(s => s.userId === user.id && s.signature === sig);
+      if (existingIdx >= 0) {
+        d.searchSubscriptions.splice(existingIdx, 1);
+        save();
+        return json(res, 200, {
+          subscribed: false,
+          signature: sig,
+          items: d.searchSubscriptions.filter(s => s.userId === user.id),
+        });
+      }
+      const queryParams = new URLSearchParams();
+      Object.entries(filters).forEach(([k, v]) => { if (v) queryParams.set(k, String(v)); });
+      const urlStr = '/' + (queryParams.toString() ? '?' + queryParams.toString() : '');
+      const subItem = {
+        id: require('./db').id('ss_'),
+        userId: user.id,
+        title: S.buildSearchSubTitle(filters),
+        filters,
+        signature: sig,
+        url: urlStr,
+        createdAt: Date.now(),
+      };
+      d.searchSubscriptions.unshift(subItem);
+      save();
+      return json(res, 201, {
+        subscribed: true,
+        subscription: subItem,
+        signature: sig,
+        items: d.searchSubscriptions.filter(s => s.userId === user.id),
+      });
+    }
+    if (a1 && method === 'DELETE') {
+      d.searchSubscriptions = d.searchSubscriptions.filter(s => !(s.id === a1 && s.userId === user.id));
+      save();
+      return json(res, 200, { ok: true, items: d.searchSubscriptions.filter(s => s.userId === user.id) });
+    }
+  }
+
+  /* --- пользователи и подписка на продавца --- */
+  if (resource === 'users' && a1) {
+    const d = db();
+    const u = d.users.find(x => x.id === a1);
     if (!u) return json(res, 404, { error: 'Пользователь не найден' });
-    const ads = db().ads.filter(x => x.ownerId === u.id && x.status === 'active');
-    return json(res, 200, {
-      user: S.publicUser(u),
-      ads: ads.map(x => S.adView(x, user && user.id)),
-      reviewsList: db().reviews.filter(r => r.toId === u.id).slice(-20).reverse().map(r => ({
-        ...r, author: S.publicUser(db().users.find(x => x.id === r.fromId)),
-      })),
-    });
+    if (!Array.isArray(d.sellerSubscriptions)) d.sellerSubscriptions = [];
+
+    if (!a2 && method === 'GET') {
+      const ads = d.ads.filter(x => x.ownerId === u.id && x.status === 'active');
+      const subscribersCount = d.sellerSubscriptions.filter(s => s.sellerId === u.id).length;
+      const subscribed = !!(user && d.sellerSubscriptions.some(s => s.userId === user.id && s.sellerId === u.id));
+      return json(res, 200, {
+        user: Object.assign(S.publicUser(u), { subscribersCount, subscribed }),
+        subscribed,
+        subscribersCount,
+        ads: ads.map(x => S.adView(x, user && user.id)),
+        reviewsList: d.reviews.filter(r => r.toId === u.id).slice(-20).reverse().map(r => ({
+          ...r, author: S.publicUser(d.users.find(x => x.id === r.fromId)),
+        })),
+      });
+    }
+
+    if (a2 === 'subscribe' && method === 'POST') {
+      needUser();
+      if (u.id === user.id) return json(res, 400, { error: 'Нельзя подписаться на собственный профиль' });
+      const idx = d.sellerSubscriptions.findIndex(s => s.userId === user.id && s.sellerId === u.id);
+      const subscribed = idx < 0;
+      if (idx >= 0) d.sellerSubscriptions.splice(idx, 1);
+      else d.sellerSubscriptions.unshift({ id: require('./db').id('sub_'), userId: user.id, sellerId: u.id, createdAt: Date.now() });
+      save();
+      const subscribersCount = d.sellerSubscriptions.filter(s => s.sellerId === u.id).length;
+      return json(res, 200, { subscribed, subscribersCount });
+    }
   }
 
   /* --- объявления --- */
@@ -1125,6 +1388,7 @@ async function api(req, res, pathname, query) {
       };
       db().ads.push(ad);
       save();
+      dispatchAdPublishedNotifications(ad, user);
       return json(res, 201, { ad: S.adView(ad, user.id) });
     }
 
@@ -1149,20 +1413,29 @@ async function api(req, res, pathname, query) {
 
     if (a1 && !a2 && method === 'PATCH') {
       needUser();
-      const ad = db().ads.find(x => x.id === a1);
+      const d = db();
+      const ad = d.ads.find(x => x.id === a1);
       if (!ad) return json(res, 404, { error: 'Объявление не найдено' });
       if (ad.ownerId !== user.id) return json(res, 403, { error: 'Это не ваше объявление' });
+      const oldPrice = ad.price;
+      const oldStatus = ad.status;
       const b = await readBody(req);
       if (b.title != null) ad.title = String(b.title).slice(0, 120);
       if (b.description != null) ad.description = String(b.description).slice(0, 5000);
-      if (b.price != null) ad.price = Math.round(Number(b.price));
+      if (b.price != null) {
+        const nextPrice = Math.round(Number(b.price));
+        if (Number.isFinite(nextPrice) && nextPrice >= 0) {
+          if (nextPrice < oldPrice) ad.prevPrice = oldPrice;
+          else if (nextPrice > oldPrice) ad.prevPrice = null;
+          ad.price = nextPrice;
+        }
+      }
       if (b.category != null && S.CATEGORIES.includes(b.category)) ad.category = b.category;
       if (b.subcategory != null) ad.subcategory = String(b.subcategory).trim().slice(0, 80);
       if (b.city != null) ad.city = String(b.city).slice(0, 80);
       if (b.metro != null) ad.metro = String(b.metro).slice(0, 80);
       if (b.condition != null) ad.condition = String(b.condition).slice(0, 40);
       if (b.status === 'archived' || b.status === 'active') {
-        // вернуть в публикацию можно и снятое объявление; проданное — только через новую публикацию
         if (ad.status === 'sold' && b.status === 'active') {
           return json(res, 409, { error: 'Объявление уже продано — создайте новое' });
         }
@@ -1183,19 +1456,70 @@ async function api(req, res, pathname, query) {
       if (b.promoTier != null && ['', 'start', 'turbo', 'vip'].includes(b.promoTier)) ad.promoTier = b.promoTier;
       ad.updatedAt = Date.now();
       save();
+
+      // Push по сохранённым (избранным) объявлениям: снижение цены или смена статуса
+      const favUserIds = d.favorites.filter(f => f.adId === ad.id && f.userId !== user.id).map(f => f.userId);
+      if (favUserIds.length && ad.price !== oldPrice && ad.status === 'active') {
+        if (ad.price < oldPrice) {
+          pushNotify(favUserIds, {
+            category: 'favoriteUpdates',
+            type: 'favorite_price_drop',
+            title: 'Снижена цена в избранном!',
+            body: `${ad.title}: ${S.fmtRub(oldPrice)} → ${S.fmtRub(ad.price)} (−${S.fmtRub(oldPrice - ad.price)})`,
+            url: `/ad/${ad.id}`,
+            tag: `fav-price-${ad.id}`,
+          });
+        } else {
+          pushNotify(favUserIds, {
+            category: 'favoriteUpdates',
+            type: 'favorite_price_change',
+            title: 'Изменилась цена в избранном',
+            body: `${ad.title}: новая цена ${S.fmtRub(ad.price)}`,
+            url: `/ad/${ad.id}`,
+            tag: `fav-price-${ad.id}`,
+          });
+        }
+      }
+      if (favUserIds.length && ad.status !== oldStatus) {
+        pushNotify(favUserIds, {
+          category: 'favoriteUpdates',
+          type: 'favorite_status',
+          title: ad.status === 'active' ? 'Товар из избранного снова в продаже' : 'Товар из избранного снят с продажи',
+          body: `${ad.title} — ${S.fmtRub(ad.price)}`,
+          url: `/ad/${ad.id}`,
+          tag: `fav-status-${ad.id}`,
+        });
+      }
+      if (oldStatus !== 'active' && ad.status === 'active') {
+        dispatchAdPublishedNotifications(ad, user);
+      }
+
       return json(res, 200, { ad: S.adView(ad, user.id) });
     }
 
     if (a1 && !a2 && method === 'DELETE') {
       needUser();
-      const ad = db().ads.find(x => x.id === a1);
+      const d = db();
+      const ad = d.ads.find(x => x.id === a1);
       if (!ad) return json(res, 404, { error: 'Объявление не найдено' });
       if (ad.ownerId !== user.id) return json(res, 403, { error: 'Это не ваше объявление' });
-      // «снять с публикации» — это архив: объявление уходит из поиска, но остаётся у автора
-      // и возвращается в публикацию одной кнопкой
+      const wasActive = ad.status === 'active';
       ad.status = 'archived';
       ad.updatedAt = Date.now();
       save();
+      if (wasActive) {
+        const favUserIds = d.favorites.filter(f => f.adId === ad.id && f.userId !== user.id).map(f => f.userId);
+        if (favUserIds.length) {
+          pushNotify(favUserIds, {
+            category: 'favoriteUpdates',
+            type: 'favorite_status',
+            title: 'Товар из избранного снят с продажи',
+            body: `${ad.title} — ${S.fmtRub(ad.price)}`,
+            url: `/ad/${ad.id}`,
+            tag: `fav-status-${ad.id}`,
+          });
+        }
+      }
       return json(res, 200, { ok: true, status: 'archived' });
     }
 
@@ -1205,9 +1529,21 @@ async function api(req, res, pathname, query) {
       const ad = d.ads.find(x => x.id === a1);
       if (!ad) return json(res, 404, { error: 'Объявление не найдено' });
       const idx = d.favorites.findIndex(f => f.userId === user.id && f.adId === a1);
-      if (idx >= 0) d.favorites.splice(idx, 1); else d.favorites.push({ userId: user.id, adId: a1, createdAt: Date.now() });
+      const added = idx < 0;
+      if (idx >= 0) d.favorites.splice(idx, 1);
+      else d.favorites.push({ userId: user.id, adId: a1, createdAt: Date.now() });
       save();
-      return json(res, 200, { favorite: idx < 0 });
+      if (added && ad.ownerId !== user.id) {
+        pushNotify([ad.ownerId], {
+          category: 'reviews',
+          type: 'ad_favorited',
+          title: 'Объявление добавили в избранное',
+          body: `${user.name} сохранил(а) «${ad.title}» (${S.fmtRub(ad.price)})`,
+          url: `/ad/${ad.id}`,
+          tag: `ad-fav-${ad.id}-${user.id}`,
+        });
+      }
+      return json(res, 200, { favorite: added });
     }
   }
 
@@ -1244,12 +1580,21 @@ async function api(req, res, pathname, query) {
       if (ad.ownerId === user.id) return json(res, 400, { error: 'Это ваше объявление — вам напишут покупатели' });
       const chat = S.findOrCreateChat(ad, user.id);
       if (b.text) {
+        const cleanText = String(b.text).slice(0, 4000);
         db().messages.push({
           id: require('./db').id('m_'), chatId: chat.id, fromId: user.id,
-          text: String(b.text).slice(0, 4000), kind: 'text', createdAt: Date.now(), readBy: [user.id],
+          text: cleanText, kind: 'text', createdAt: Date.now(), readBy: [user.id],
         });
         save();
         publish([ad.ownerId], 'message', { chatId: chat.id });
+        pushNotify([ad.ownerId], {
+          category: 'messages',
+          type: 'message',
+          title: `Сообщение от ${user.name}`,
+          body: `${ad.title}: ${cleanText.slice(0, 110)}`,
+          url: `/chats/${chat.id}`,
+          tag: `chat-${chat.id}`,
+        });
       }
       return json(res, 201, { chat: S.chatView(chat, user.id) });
     }
@@ -1283,7 +1628,8 @@ async function api(req, res, pathname, query) {
 
     if (a1 && a2 === 'messages' && method === 'POST') {
       needUser();
-      const chat = db().chats.find(c => c.id === a1);
+      const d = db();
+      const chat = d.chats.find(c => c.id === a1);
       if (!chat || !(chat.buyerId === user.id || chat.sellerId === user.id)) return json(res, 404, { error: 'Чат не найден' });
       const b = await readBody(req);
       const text = String(b.text || '').trim();
@@ -1292,11 +1638,20 @@ async function api(req, res, pathname, query) {
         id: require('./db').id('m_'), chatId: chat.id, fromId: user.id,
         text: text.slice(0, 4000), kind: 'text', createdAt: Date.now(), readBy: [user.id],
       };
-      db().messages.push(msg);
+      d.messages.push(msg);
       chat.updatedAt = msg.createdAt;
       save();
       const peerId = chat.buyerId === user.id ? chat.sellerId : chat.buyerId;
+      const ad = d.ads.find(x => x.id === chat.adId);
       publish([peerId], 'message', { chatId: chat.id, messageId: msg.id });
+      pushNotify([peerId], {
+        category: 'messages',
+        type: 'message',
+        title: `Сообщение от ${user.name}`,
+        body: `${ad ? ad.title + ': ' : ''}${msg.text.slice(0, 110)}`,
+        url: `/chats/${chat.id}`,
+        tag: `chat-${chat.id}`,
+      });
       return json(res, 201, { message: { id: msg.id, fromId: msg.fromId, text: msg.text, kind: msg.kind, createdAt: msg.createdAt, mine: true } });
     }
 
@@ -1333,6 +1688,14 @@ async function api(req, res, pathname, query) {
       save();
       publish([chat.buyerId, chat.sellerId], 'deal', { chatId: chat.id, dealId: deal.id });
       publish([chat.buyerId, chat.sellerId], 'message', { chatId: chat.id });
+      pushNotify([deal.toId], {
+        category: 'deals',
+        type: 'deal_proposed',
+        title: `Предложена сделка (${label})`,
+        body: `${user.name}: ${ad ? ad.title : 'объявление'}${deal.price != null ? ' · ' + S.fmtRub(deal.price) : ''}`,
+        url: '/deals',
+        tag: `deal-${deal.id}`,
+      });
       return json(res, 201, { deal: S.dealView(deal, user.id) });
     }
   }
@@ -1349,7 +1712,8 @@ async function api(req, res, pathname, query) {
     }
     if (a1 && a2 === 'status' && method === 'POST') {
       needUser();
-      const deal = db().deals.find(x => x.id === a1);
+      const d = db();
+      const deal = d.deals.find(x => x.id === a1);
       if (!deal) return json(res, 404, { error: 'Сделка не найдена' });
       if (deal.fromId !== user.id && deal.toId !== user.id) return json(res, 403, { error: 'Нет доступа' });
       const b = await readBody(req);
@@ -1358,14 +1722,19 @@ async function api(req, res, pathname, query) {
       if (next === 'confirmed' && deal.toId !== user.id) return json(res, 403, { error: 'Подтвердить может только получатель предложения' });
       deal.status = next;
       deal.updatedAt = Date.now();
+      const ad = d.ads.find(x => x.id === deal.adId);
+      let becameSold = false;
       if (next === 'done') {
-        const ad = db().ads.find(x => x.id === deal.adId);
-        if (ad && (ad.ownerId === deal.fromId || ad.ownerId === deal.toId)) { ad.status = 'sold'; ad.updatedAt = Date.now(); }
+        if (ad && ad.status !== 'sold' && (ad.ownerId === deal.fromId || ad.ownerId === deal.toId)) {
+          ad.status = 'sold';
+          ad.updatedAt = Date.now();
+          becameSold = true;
+        }
       }
-      const chat = db().chats.find(c => c.id === deal.chatId);
+      const chat = d.chats.find(c => c.id === deal.chatId);
       if (chat) {
         const text = `Сделка ${S.DEAL_STATUS[next].toLowerCase()}`;
-        db().messages.push({
+        d.messages.push({
           id: require('./db').id('m_'), chatId: chat.id, fromId: user.id,
           text, kind: 'deal', dealId: deal.id, createdAt: Date.now(), readBy: [user.id],
         });
@@ -1374,6 +1743,31 @@ async function api(req, res, pathname, query) {
       save();
       publish([deal.fromId, deal.toId], 'deal', { dealId: deal.id, chatId: deal.chatId });
       publish([deal.fromId, deal.toId], 'message', { chatId: deal.chatId });
+
+      const otherPartyId = deal.fromId === user.id ? deal.toId : deal.fromId;
+      pushNotify([otherPartyId], {
+        category: 'deals',
+        type: 'deal_status',
+        title: `Сделка ${S.DEAL_STATUS[next].toLowerCase()}`,
+        body: `${ad ? ad.title : 'Объявление'} — статус обновил(а) ${user.name}`,
+        url: '/deals',
+        tag: `deal-${deal.id}`,
+      });
+      if (becameSold && ad) {
+        const favOthers = d.favorites
+          .filter(f => f.adId === ad.id && f.userId !== deal.fromId && f.userId !== deal.toId)
+          .map(f => f.userId);
+        if (favOthers.length) {
+          pushNotify(favOthers, {
+            category: 'favoriteUpdates',
+            type: 'favorite_status',
+            title: 'Товар из избранного продан',
+            body: `${ad.title} — ${S.fmtRub(ad.price)}`,
+            url: '/favorites',
+            tag: `fav-sold-${ad.id}`,
+          });
+        }
+      }
       return json(res, 200, { deal: S.dealView(deal, user.id) });
     }
   }
@@ -1394,6 +1788,14 @@ async function api(req, res, pathname, query) {
     target.ratingSum = (target.ratingSum || 0) + rating;
     target.ratingCount = (target.ratingCount || 0) + 1;
     save();
+    pushNotify([target.id], {
+      category: 'reviews',
+      type: 'review_new',
+      title: `Новый отзыв ★ ${rating} от ${user.name}`,
+      body: review.text ? `«${review.text.slice(0, 110)}»` : `Покупатель оценил сделку на ${rating} из 5`,
+      url: `/user/${target.id}`,
+      tag: `rev-${review.id}`,
+    });
     return json(res, 201, { review });
   }
 
