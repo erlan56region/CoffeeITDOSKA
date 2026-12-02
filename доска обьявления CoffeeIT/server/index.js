@@ -135,6 +135,67 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 load();
 seed(process.argv.includes('--force-seed'));
 
+(function ensureAdminAndSeedFlags() {
+  const d = db();
+  d.meta = d.meta || {};
+  const seedPhones = new Set(['+79990000000', '+79990000001', '+79990000002', '+79990000003', '+79990000004']);
+  let changed = false;
+  for (const u of d.users) {
+    if (seedPhones.has(u.phone) && !u.isSeed) {
+      u.isSeed = true;
+      u.isRealRegistration = false;
+      changed = true;
+    }
+    if (u.phone === '+79990000000' && !u.isAdmin) {
+      u.isAdmin = true;
+      changed = true;
+    }
+  }
+  if (!d.users.some((u) => u.isAdmin)) {
+    d.users.unshift({
+      id: require('./db').id('u_'),
+      name: 'Администратор',
+      phone: '+79990000000',
+      city: 'Москва',
+      password: S.hashPassword(process.env.ADMIN_PASSWORD || 'admin1234'),
+      avatar: null,
+      about: 'Администратор площадки CoffeeIT',
+      ratingSum: 0,
+      ratingCount: 0,
+      createdAt: Date.now() - 86400000 * 60,
+      verified: true,
+      isAdmin: true,
+      isSeed: true,
+      isRealRegistration: false,
+      authProvider: 'phone',
+      isPro: false,
+      sellerType: 'private',
+      inn: '',
+      innVerified: false,
+      shopName: '',
+      shopHours: '',
+    });
+    changed = true;
+  }
+  if (changed) save();
+})();
+
+function getEffectiveOAuthConfig() {
+  const d = db();
+  const saved = (d.meta && d.meta.oauthConfig) || {};
+  const yandexClientId = String(saved.yandexClientId || process.env.YANDEX_CLIENT_ID || '').trim();
+  const yandexClientSecret = String(saved.yandexClientSecret || process.env.YANDEX_CLIENT_SECRET || '').trim();
+  const tgBotToken = String(saved.tgBotToken || process.env.TG_BOT_TOKEN || '').trim();
+  const tgBotUsername = String(saved.telegramBotUsername || process.env.TG_BOT_USERNAME || '').replace(/^@/, '').trim();
+  const rawBotId = tgBotToken.includes(':')
+    ? tgBotToken.split(':')[0]
+    : String(saved.telegramBotId || process.env.TG_BOT_ID || '');
+  const tgBotId = rawBotId.replace(/\D/g, '');
+  const hasAnyKeys = Boolean(yandexClientId || tgBotId);
+  const liveMode = saved.liveMode !== undefined ? Boolean(saved.liveMode) : hasAnyKeys;
+  return { yandexClientId, yandexClientSecret, tgBotToken, tgBotUsername, tgBotId, liveMode };
+}
+
 /* ---------------- helpers ---------------- */
 
 const MIME = {
@@ -271,16 +332,89 @@ async function api(req, res, pathname, query) {
     });
   }
 
-  /* --- авторизация (реальный OAuth 2.0 Яндекс ID + реальный Telegram Login / Mini App + вход по паролю) --- */
+  /* --- панель администратора (реальные регистрации клиентов и боевые настройки OAuth) --- */
+  if (resource === 'admin') {
+    if (!user || !user.isAdmin) {
+      return json(res, 403, { error: 'Доступ разрешён только администратору' });
+    }
+    const baseUrl = getPublicBaseUrl(req);
+    const d = db();
+    const eff = getEffectiveOAuthConfig();
+
+    if (a1 === 'overview' && method === 'GET') {
+      const realUsers = d.users
+        .filter((u) => !u.isSeed && !u.isAdmin)
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          phone: u.phone,
+          city: u.city || '—',
+          authProvider: u.authProvider || 'phone',
+          telegramUsername: u.telegramUsername || '',
+          verified: !!u.verified,
+          createdAt: u.createdAt,
+          adsCount: d.ads.filter((ad) => ad.ownerId === u.id).length,
+        }));
+      const byProvider = {
+        phone: realUsers.filter((u) => u.authProvider === 'phone').length,
+        yandex: realUsers.filter((u) => u.authProvider === 'yandex').length,
+        telegram: realUsers.filter((u) => u.authProvider === 'telegram').length,
+      };
+      return json(res, 200, {
+        stats: {
+          realRegistrations: realUsers.length,
+          totalUsers: d.users.filter((u) => !u.isAdmin).length,
+          activeAds: d.ads.filter((x) => x.status === 'active').length,
+          totalDeals: d.deals.length,
+          byProvider,
+        },
+        registrations: realUsers,
+        oauth: {
+          liveMode: eff.liveMode,
+          yandexClientId: eff.yandexClientId,
+          hasYandexSecret: Boolean(eff.yandexClientSecret),
+          yandexRedirectUri: `${baseUrl}/api/auth/yandex/callback`,
+          telegramBotId: eff.tgBotId,
+          telegramBotUsername: eff.tgBotUsername,
+          hasTgToken: Boolean(eff.tgBotToken),
+          telegramRedirectUri: `${baseUrl}/auth`,
+          domain: new URL(baseUrl).hostname,
+        },
+      });
+    }
+
+    if (a1 === 'oauth-config' && method === 'POST') {
+      const b = await readBody(req);
+      d.meta = d.meta || {};
+      const prev = d.meta.oauthConfig || {};
+      const next = {
+        liveMode: Boolean(b.liveMode),
+        yandexClientId: b.yandexClientId !== undefined ? String(b.yandexClientId || '').trim() : (prev.yandexClientId || ''),
+        yandexClientSecret: b.yandexClientSecret ? String(b.yandexClientSecret).trim() : (prev.yandexClientSecret || ''),
+        tgBotToken: b.tgBotToken ? String(b.tgBotToken).trim() : (prev.tgBotToken || ''),
+        telegramBotId: b.telegramBotId !== undefined ? String(b.telegramBotId || '').replace(/\D/g, '') : (prev.telegramBotId || ''),
+        telegramBotUsername: b.telegramBotUsername !== undefined ? String(b.telegramBotUsername || '').replace(/^@/, '').trim() : (prev.telegramBotUsername || ''),
+      };
+      d.meta.oauthConfig = next;
+      save();
+      return json(res, 200, { ok: true });
+    }
+
+    return json(res, 404, { error: 'Маршрут админ-панели не найден' });
+  }
+
+  /* --- авторизация (реальный OAuth 2.0 для боевого режима + чистая клиентская демо-регистрация + вход по паролю) --- */
   if (resource === 'auth') {
     const baseUrl = getPublicBaseUrl(req);
-    const yandexClientId = String(process.env.YANDEX_CLIENT_ID || '').trim();
-    const yandexClientSecret = String(process.env.YANDEX_CLIENT_SECRET || '').trim();
+    const eff = getEffectiveOAuthConfig();
+    const yandexClientId = eff.yandexClientId;
+    const yandexClientSecret = eff.yandexClientSecret;
     const yandexRedirectUri = `${baseUrl}/api/auth/yandex/callback`;
 
-    const tgBotToken = String(process.env.TG_BOT_TOKEN || '').trim();
-    const tgBotUsername = String(process.env.TG_BOT_USERNAME || '').replace(/^@/, '').trim();
-    const tgBotId = (tgBotToken.includes(':') ? tgBotToken.split(':')[0] : String(process.env.TG_BOT_ID || '')).replace(/\D/g, '');
+    const tgBotToken = eff.tgBotToken;
+    const tgBotUsername = eff.tgBotUsername;
+    const tgBotId = eff.tgBotId;
     const tgRedirectUri = `${baseUrl}/auth`;
 
     const signInTelegramProfile = (tgProfile) => {
@@ -307,6 +441,8 @@ async function api(req, res, pathname, query) {
           ratingCount: 0,
           createdAt: Date.now(),
           verified: true,
+          isSeed: false,
+          isRealRegistration: true,
           telegramId,
           telegramUsername: username,
           authProvider: 'telegram',
@@ -328,6 +464,7 @@ async function api(req, res, pathname, query) {
     if (a1 === 'providers' && method === 'GET') {
       return json(res, 200, {
         serverMode: true,
+        liveMode: eff.liveMode,
         yandex: {
           configured: Boolean(yandexClientId && yandexClientSecret),
           clientId: yandexClientId || null,
@@ -342,6 +479,54 @@ async function api(req, res, pathname, query) {
           redirectUri: tgRedirectUri,
         },
       });
+    }
+
+    /* Клиентский вход / демо-регистрация через Яндекс ID или Telegram (сохраняется в реальных регистрациях админа) */
+    if (a1 === 'demo-oauth' && method === 'POST') {
+      const b = await readBody(req);
+      const provider = b.provider === 'telegram' ? 'telegram' : 'yandex';
+      const name = String(b.name || '').trim();
+      const phone = S.normalizePhone(b.phone);
+      const city = String(b.city || '').trim() || 'Москва';
+      const telegramUsername = String(b.telegramUsername || '').replace(/^@/, '').trim();
+      if (name.length < 2) return json(res, 400, { error: 'Укажите ваше имя' });
+      if (!phone) return json(res, 400, { error: 'Укажите номер телефона в формате +7 (999) 000-00-00' });
+      const d = db();
+      let u = d.users.find((x) => x.phone === phone && !x.isAdmin);
+      if (!u) {
+        if (d.users.some((x) => x.phone === phone && x.isAdmin)) {
+          return json(res, 409, { error: 'Для аккаунта администратора используйте вход по паролю' });
+        }
+        u = {
+          id: require('./db').id('u_'),
+          name,
+          phone,
+          password: S.hashPassword(crypto.randomBytes(20).toString('hex')),
+          city,
+          about: '',
+          avatar: null,
+          ratingSum: 0,
+          ratingCount: 0,
+          createdAt: Date.now(),
+          verified: true,
+          isSeed: false,
+          isRealRegistration: true,
+          telegramUsername: provider === 'telegram' ? telegramUsername : '',
+          authProvider: provider,
+        };
+        d.users.push(u);
+      } else {
+        if (!u.isSeed) {
+          u.name = name || u.name;
+          if (city) u.city = city;
+        }
+        if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
+        u.verified = true;
+      }
+      const sid = S.login(u);
+      save();
+      res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+      return json(res, 200, { user: S.publicUser(u) });
     }
 
     /* 1. Старт реальной авторизации через Telegram (oauth.telegram.org/auth) */
@@ -503,6 +688,8 @@ async function api(req, res, pathname, query) {
             ratingCount: 0,
             createdAt: Date.now(),
             verified: Boolean(normPhone),
+            isSeed: false,
+            isRealRegistration: true,
             yandexId,
             authProvider: 'yandex',
           };
@@ -557,6 +744,8 @@ async function api(req, res, pathname, query) {
           ratingCount: 0,
           createdAt: Date.now(),
           verified: Boolean(normPhone),
+          isSeed: false,
+          isRealRegistration: true,
           yandexId,
           authProvider: 'yandex',
         };
@@ -584,9 +773,11 @@ async function api(req, res, pathname, query) {
       const u = {
         id: require('./db').id('u_'), name, phone,
         password: S.hashPassword(password),
-        city: String(b.city || 'Москва'), about: '', avatar: null,
+        city: String(b.city || '').trim() || 'Москва', about: '', avatar: null,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
         verified: false,
+        isSeed: false,
+        isRealRegistration: true,
         authProvider: 'phone',
       };
       d.users.push(u);

@@ -1862,11 +1862,69 @@ html[data-design="mono"] .tg-modal-banner{
   .btn-auth-provider{width:100%;justify-content:center}
   .auth-mode-tab{height:42px;font-size:13.5px}
   #login-form .btn,
-  #register-form .btn{
+  #register-form .btn,
+  #client-oauth-demo-form .btn{
     white-space:normal;height:auto;min-height:46px;
     padding-top:10px;padding-bottom:10px;line-height:1.25;text-align:center;
   }
 }
+
+/* ---------------- Админ-панель (v0.7) ---------------- */
+.admin-stats-grid{
+  display:grid;
+  grid-template-columns:repeat(4, minmax(0, 1fr));
+  gap:12px;
+}
+.admin-stat-card{
+  padding:14px 16px;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.admin-stat-num{
+  font-size:26px;
+  font-weight:800;
+  line-height:1.15;
+  letter-spacing:-0.02em;
+}
+.admin-regs-list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.admin-reg-item{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 14px;
+  border-radius:12px;
+  background:var(--bg2);
+  border:1px solid var(--border);
+}
+@media (max-width:760px){
+  .admin-stats-grid{grid-template-columns:repeat(2, minmax(0, 1fr))}
+}
+@media (max-width:640px){
+  .admin-reg-item{flex-direction:column;align-items:flex-start;gap:6px;padding:11px 12px}
+  .admin-stat-card{padding:12px}
+  .admin-stat-num{font-size:22px}
+  #admin-oauth-form .btn{
+    width:100%;
+    white-space:normal;
+    height:auto;
+    min-height:44px;
+    padding-top:9px;
+    padding-bottom:9px;
+    line-height:1.25;
+    text-align:center;
+    justify-content:center;
+  }
+}
+@media (max-width:360px){
+  .admin-stats-grid{grid-template-columns:1fr}
+}
+
 
 
 

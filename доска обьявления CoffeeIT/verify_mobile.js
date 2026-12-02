@@ -192,6 +192,30 @@ const baseState = {
   cabinetTab: 'pro',
 };
 
+const adminUser = Object.assign({}, sampleUser, {
+  id: 'u_admin',
+  name: 'Администратор',
+  phone: '+7 999 000-00-00',
+  isAdmin: true,
+});
+const sampleAdminOverview = {
+  stats: { realRegistrations: 2, totalUsers: 7, activeAds: 14, totalDeals: 3, byProvider: { phone: 1, yandex: 1, telegram: 0 } },
+  registrations: [
+    { id: 'u_r1', name: 'Иван Петров', phone: '+79991234567', city: 'Казань', authProvider: 'yandex', telegramUsername: null, createdAt: Date.now(), adsCount: 1 },
+    { id: 'u_r2', name: 'Анна Соколова', phone: '+79997654321', city: 'Самара', authProvider: 'telegram', telegramUsername: 'anna_s', createdAt: Date.now(), adsCount: 0 },
+  ],
+  oauth: {
+    liveMode: false,
+    yandexClientId: '',
+    hasYandexSecret: false,
+    telegramBotId: '',
+    telegramBotUsername: '',
+    hasTgToken: false,
+    yandexRedirectUri: 'https://example.ru/api/auth/yandex/callback',
+    domain: 'example.ru',
+  },
+};
+
 const renderedScreens = {
   home_map_and_subcats: Views.home(baseState),
   adPage_buyer: Views.adPage(baseState),
@@ -205,6 +229,7 @@ const renderedScreens = {
   settings_profile: Views.settings(Object.assign({}, baseState, { cabinetTab: 'profile' })),
   settings_promos: Views.settings(Object.assign({}, baseState, { cabinetTab: 'promos' })),
   settings_pro: Views.settings(Object.assign({}, baseState, { cabinetTab: 'pro' })),
+  settings_admin: Views.settings(Object.assign({}, baseState, { me: adminUser, cabinetTab: 'admin', adminOverview: sampleAdminOverview })),
   myAds: Views.myAds(baseState),
   auth: Views.auth(baseState),
 };
@@ -217,17 +242,29 @@ check(
   renderedScreens.auth.includes('data-oauth="telegram"') &&
   renderedScreens.auth.includes('data-auth-tab="login"') &&
   renderedScreens.auth.includes('data-auth-tab="register"') &&
-  renderedScreens.auth.includes('btn-reg-telegram') &&
-  !renderedScreens.auth.includes('data-oauth="sber"'),
-  'На странице /auth некорректны элементы входа через Яндекс ID / Telegram / вкладки входа'
+  !renderedScreens.auth.includes('data-oauth="sber"') &&
+  !renderedScreens.auth.includes('fill-demo-login') &&
+  !renderedScreens.auth.includes('data-open-oauth-setup') &&
+  /id="reg-city"[^>]*value=""/.test(renderedScreens.auth),
+  'На странице /auth для клиента обнаружены лишние демо-вставки или кнопки настройки'
+);
+check(
+  !renderedScreens.settings_profile.includes('data-cab-tab="admin"') &&
+  renderedScreens.settings_admin.includes('data-cab-tab="admin"') &&
+  renderedScreens.settings_admin.includes('admin-regs-list') &&
+  renderedScreens.settings_admin.includes('admin-oauth-form') &&
+  /\.admin-stats-grid\{/.test(css) &&
+  /\.admin-reg-item\{/.test(css),
+  'Проверка кабинета администратора (разграничение доступа и адаптация) не пройдена'
 );
 check(
   appCode.includes('oauth.yandex.ru/authorize') &&
   appCode.includes('oauth.telegram.org/auth') &&
+  appCode.includes('openClientDemoOAuthModal') &&
   serverCode.includes('oauth.telegram.org/auth') &&
   !appCode.includes('id.sber.ru') &&
   !serverCode.includes('oauth.sber.ru'),
-  'Проверка провайдеров входа Яндекс ID / Telegram не пройдена'
+  'Проверка провайдеров входа Яндекс ID / Telegram и клиентского демо-режима не пройдена'
 );
 
 // На экране 320px внутренний контейнер с карточкой имеет ~268px ширины:
