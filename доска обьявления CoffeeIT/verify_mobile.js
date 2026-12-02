@@ -38,10 +38,10 @@ check(/\.footer\{\s*padding-bottom:calc\(142px/.test(css), 'У футера не
 check(
   /\.auth-shell\{/.test(css) &&
   /\.auth-providers-stack\{/.test(css) &&
-  /\.sber-phone-box\{/.test(css) &&
-  /\.auth-mode-tabs\{/.test(css) &&
-  /\.sber-reg-bar\{/.test(css),
-  'Не найдены мобильные стили для реального входа через Сбер ID и Яндекс ID'
+  /\.btn-auth-telegram\{/.test(css) &&
+  /\.btn-auth-yandex\{/.test(css) &&
+  /\.auth-mode-tabs\{/.test(css),
+  'Не найдены мобильные стили для реального входа через Яндекс ID и Telegram'
 );
 
 // 3. Проверка иерархии z-index (таб-бар обязан быть НИЖЕ модальных окон!)
@@ -213,21 +213,21 @@ const appCode = fs.readFileSync(path.join(ROOT, 'public', 'js', 'app.js'), 'utf8
 const serverCode = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
 
 check(
-  renderedScreens.auth.includes('sber-phone-oidc-form') &&
   renderedScreens.auth.includes('data-oauth="yandex"') &&
-  renderedScreens.auth.includes('data-oauth="sber"') &&
+  renderedScreens.auth.includes('data-oauth="telegram"') &&
   renderedScreens.auth.includes('data-auth-tab="login"') &&
   renderedScreens.auth.includes('data-auth-tab="register"') &&
-  renderedScreens.auth.includes('btn-reg-sber-verify'),
-  'На странице /auth отсутствуют элементы реального входа через Сбер ID / Яндекс ID / вкладки входа'
+  renderedScreens.auth.includes('btn-reg-telegram') &&
+  !renderedScreens.auth.includes('data-oauth="sber"'),
+  'На странице /auth некорректны элементы входа через Яндекс ID / Telegram / вкладки входа'
 );
 check(
-  appCode.includes('id.sber.ru/CSAFront/oidc/authorize.do') &&
   appCode.includes('oauth.yandex.ru/authorize') &&
-  serverCode.includes('oauth.sber.ru') &&
-  !appCode.includes('sber-otp-code') &&
-  !serverCode.includes('/api/auth/sber-phone-start'),
-  'Обнаружена имитация OTP вместо реального OIDC/OAuth 2.0 входа через id.sber.ru и oauth.yandex.ru'
+  appCode.includes('oauth.telegram.org/auth') &&
+  serverCode.includes('oauth.telegram.org/auth') &&
+  !appCode.includes('id.sber.ru') &&
+  !serverCode.includes('oauth.sber.ru'),
+  'Проверка провайдеров входа Яндекс ID / Telegram не пройдена'
 );
 
 // На экране 320px внутренний контейнер с карточкой имеет ~268px ширины:

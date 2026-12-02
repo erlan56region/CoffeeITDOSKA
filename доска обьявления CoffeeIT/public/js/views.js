@@ -1097,43 +1097,27 @@
     return `
     <div class="container auth-shell">
       <div class="card card-pad auth-main-card">
-        <div style="text-align:center;margin-bottom:6px">
+        <div style="text-align:center;margin-bottom:4px">
           <div class="page-title" style="font-size:24px;margin-bottom:4px">Вход и регистрация</div>
-          <div class="muted small">Войдите по номеру через Сбер ID, с Яндекс ID или по паролю</div>
+          <div class="muted small">Быстрый вход через Яндекс ID, Telegram или по номеру с паролем</div>
         </div>
 
         <div id="auth-error-banner" class="auth-alert-err" hidden></div>
 
-        <form id="sber-phone-oidc-form" class="sber-phone-box">
-          <div class="field">
-            <label for="sber-hint-phone">По номеру телефона (подтверждение через СберБанк)</label>
-            <input class="input auth-phone-mask" id="sber-hint-phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="+7 (999) 000-00-00" required/>
-          </div>
-          <button type="submit" class="btn btn-auth-sber" data-sber-phone id="btn-sber-phone-oidc">
-            <span class="auth-provider-ico sber" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7 10 17l-5-5"/></svg>
-            </span>
-            <span>Подтвердить номер через Сбер ID</span>
-          </button>
-          <div class="small muted" style="font-size:12px;line-height:1.4">
-            Переход на защищённую страницу <b>id.sber.ru</b> с подстановкой вашего номера (<code>login_hint</code>) — подтверждение приходит в СберБанк Онлайн или по СМС от 900.
-          </div>
-        </form>
-
-        <div class="auth-divider"><span>или в один клик</span></div>
-
         <div class="auth-providers-stack">
-          <button type="button" class="btn btn-auth-provider btn-auth-sber" data-oauth="sber">
-            <span class="auth-provider-ico sber" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7 10 17l-5-5"/></svg>
-            </span>
-            <span>Войти по Сбер ID</span>
-          </button>
           <button type="button" class="btn btn-auth-provider btn-auth-yandex" data-oauth="yandex">
             <span class="auth-provider-ico yandex" aria-hidden="true">Я</span>
             <span>Войти с Яндекс ID</span>
           </button>
+          <button type="button" class="btn btn-auth-provider btn-auth-telegram" data-oauth="telegram">
+            <span class="auth-provider-ico telegram" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
+            </span>
+            <span>Войти через Telegram</span>
+          </button>
         </div>
+
+        <div id="tg-widget-slot" class="tg-widget-slot" hidden></div>
 
         <div class="auth-divider"><span>или по номеру и паролю</span></div>
 
@@ -1148,7 +1132,7 @@
           <button class="btn btn-primary" type="submit">Войти</button>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <button type="button" class="btn-link-muted small" id="fill-demo-login" data-demo-phone="${esc(demo.phone)}" data-demo-pass="${esc(demo.password)}">Подставить демо-вход</button>
-            <button type="button" class="btn-link-muted small" data-open-oauth-setup>⚙️ Настройка ключей Сбер ID / Яндекс ID</button>
+            <button type="button" class="btn-link-muted small" data-open-oauth-setup>⚙️ Настройка Яндекс ID и Telegram</button>
           </div>
         </form>
 
@@ -1166,12 +1150,17 @@
             <input type="checkbox" name="consent" id="reg-consent" style="margin-top:3px;flex-shrink:0" required/>
             <span>Даю согласие на обработку персональных данных согласно <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политике конфиденциальности</a> (152-ФЗ).</span>
           </label>
-          <button type="button" class="btn btn-auth-sber" id="btn-reg-sber-verify">Подтвердить номер и войти через Сбер ID</button>
-          <button class="btn btn-primary" id="reg-submit-btn" type="submit">Создать аккаунт с паролем</button>
+          <button class="btn btn-primary" id="reg-submit-btn" type="submit">Создать аккаунт</button>
+          <button type="button" class="btn btn-auth-telegram" id="btn-reg-telegram">
+            <span class="auth-provider-ico telegram" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
+            </span>
+            <span>Или подтвердить и войти через Telegram</span>
+          </button>
         </form>
 
         <div class="small muted" style="text-align:center;font-size:11.5px;line-height:1.45;padding-top:4px;border-top:1px solid var(--border)">
-          Продолжая вход через Сбер ID или Яндекс ID, вы принимаете <a href="#" data-open-offer style="color:var(--primary)">Оферту</a> и <a href="#" data-open-privacy style="color:var(--primary)">Политику ПДн (152-ФЗ)</a>.
+          Продолжая вход через Яндекс ID или Telegram, вы принимаете <a href="#" data-open-offer style="color:var(--primary)">Оферту</a> и <a href="#" data-open-privacy style="color:var(--primary)">Политику ПДн (152-ФЗ)</a>.
         </div>
       </div>
     </div>`;
