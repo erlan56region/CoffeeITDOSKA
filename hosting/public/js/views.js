@@ -369,7 +369,7 @@
             ${(f.city || f.min || f.max || f.deal || f.category || f.sub) ? '<a class="btn btn-ghost filter-reset-btn" href="/" data-link>Сбросить</a>' : ''}
           </form>
 
-          ${state.loading ? skeletonGrid() : (items.length ? `
+          ${state.loading ? skeletonGrid(f) : (items.length ? `
             <div class="grid">${items.map((a, idx) => adCard(a, { index: idx })).join('')}</div>
             ${state.total > items.length ? `<div style="text-align:center;margin-top:22px"><button class="btn" id="more-btn">Показать ещё ${Math.min(24, state.total - items.length)}</button></div>` : ''}
           ` : `<div class="empty"><h3 style="margin-bottom:6px">Ничего не нашлось</h3><p>Попробуйте изменить фильтры или <a href="/new" data-link style="color:var(--primary)">разместите своё объявление</a>.</p></div>`)}
@@ -385,8 +385,20 @@
   function dealLabel(d) {
     return { meeting: 'личная встреча', delivery: 'доставка', transfer: 'перевозка' }[d] || d;
   }
-  function skeletonGrid() {
-    return `<div class="grid">${Array.from({ length: 6 }).map(() => socketCard()).join('')}</div>`;
+  function skeletonGrid(f = {}) {
+    const parts = [];
+    if (f.category) parts.push(f.sub ? `${f.category} · ${f.sub}` : f.category);
+    if (f.city) parts.push(f.city);
+    if (f.q) parts.push(`«${f.q}»`);
+    const labelText = parts.length ? `Подбираем: ${esc(parts.join(' · '))}…` : 'Обновляем объявления…';
+    return `<div class="filter-c-loader" role="status" aria-live="polite">
+      <svg class="sp-v2-svg" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="sp-v2-track" cx="50" cy="50" r="38"/>
+        <circle class="sp-v2-arc" cx="50" cy="50" r="38"/>
+      </svg>
+      <span style="font-size:13.5px;font-weight:700;color:var(--text)">${labelText}</span>
+    </div>
+    <div class="grid">${Array.from({ length: 6 }).map(() => socketCard()).join('')}</div>`;
   }
   function socketCard() {
     return `<div class="ad-card" style="border:0;box-shadow:none"><div class="skeleton" style="aspect-ratio:4/3"></div><div style="padding:12px"><div class="skeleton" style="height:18px;width:50%;margin-bottom:8px"></div><div class="skeleton" style="height:14px"></div></div></div>`;
