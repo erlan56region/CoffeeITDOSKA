@@ -1,0 +1,11 @@
+meta:
+  environment: node
+  toolchain:
+    name: npm
+    version: 20
+build:
+  skip: false
+run:
+  scriptName: app.js
+  persistenceMount: /data
+  containerPort: 8000

@@ -16,6 +16,9 @@ function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
 }
 
 function photo(file) {
+  if (global.__COFFEEIT_EMBEDDED_PUBLIC__ && global.__COFFEEIT_EMBEDDED_PUBLIC__.has('seed/' + file)) {
+    return '/seed/' + file;
+  }
   // Отдаём статикой из /seed/ — база остаётся маленькой и читаемой
   return fs.existsSync(path.join(PKG, file)) ? '/seed/' + file : null;
 }

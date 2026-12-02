@@ -9,7 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
+const BASE_ROOT = global.__COFFEEIT_SINGLE_ROOT__ || path.join(__dirname, '..');
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(BASE_ROOT, 'data'));
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const DB_BAK_FILE = path.join(DATA_DIR, 'db.json.bak');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');

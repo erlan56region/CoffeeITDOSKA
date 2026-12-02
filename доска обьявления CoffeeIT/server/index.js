@@ -12,7 +12,8 @@ const crypto = require('crypto');
 
 // Автоматическая подгрузка локального .env (без внешних зависимостей)
 (function loadDotEnv() {
-  const envFile = path.join(__dirname, '..', '.env');
+  const baseRoot = global.__COFFEEIT_SINGLE_ROOT__ || path.join(__dirname, '..');
+  const envFile = path.join(baseRoot, '.env');
   if (!fs.existsSync(envFile)) return;
   try {
     const lines = fs.readFileSync(envFile, 'utf8').split(/\r?\n/);
@@ -128,7 +129,8 @@ async function tgApi(botToken, method, payload) {
 const { seed } = require('./seed');
 const S = require('./store');
 
-const PORT = Number(process.env.PORT || 8000);
+const RAW_PORT = process.env.PORT || '8000';
+const PORT = /^\d+$/.test(String(RAW_PORT)) ? Number(RAW_PORT) : RAW_PORT;
 const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
@@ -1935,8 +1937,27 @@ const server = http.createServer(async (req, res) => {
     return serveFile(res, path.join(UPLOAD_DIR, name), 604800);
   }
 
-  // Статика
+  // Статика (в однофайловой сборке coffeeit-single.js отдаётся мгновенно из встроенной памяти)
   const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  if (global.__COFFEEIT_EMBEDDED_PUBLIC__) {
+    const embMap = global.__COFFEEIT_EMBEDDED_PUBLIC__;
+    let targetRel = embMap.has(rel) ? rel : (!path.extname(pathname) && embMap.has('index.html') ? 'index.html' : null);
+    if (targetRel) {
+      const buf = embMap.get(targetRel);
+      const ext = path.extname(targetRel).toLowerCase();
+      const maxAge = targetRel.startsWith('seed/') ? 86400 : 0;
+      res.writeHead(200, {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Cache-Control': maxAge ? `public, max-age=${maxAge}` : 'no-cache',
+        'Content-Length': buf.length,
+      });
+      if (req.method === 'HEAD') return res.end();
+      return res.end(buf);
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Не найдено');
+  }
+
   const filePath = path.join(PUBLIC_DIR, rel);
   if (!filePath.startsWith(PUBLIC_DIR)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1952,7 +1973,15 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Копейкино запущено: http://${HOST}:${PORT}`);
-  console.log(`Демо-аккаунт: +7 999 000-00-01 / demo1234`);
-});
+if (typeof PORT === 'number') {
+  server.listen(PORT, HOST, () => {
+    console.log(`CoffeeIT запущен: http://${HOST}:${PORT}`);
+    console.log(`Администратор: +7 999 000-00-00 / ${process.env.ADMIN_PASSWORD || 'admin1234'}`);
+  });
+} else {
+  server.listen(PORT, () => {
+    console.log(`CoffeeIT запущен на сокете: ${PORT}`);
+  });
+}
+
+module.exports = server;

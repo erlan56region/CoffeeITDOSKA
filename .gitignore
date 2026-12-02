@@ -1,10 +1,14 @@
 node_modules/
 data/db.json
-data/db.json.tmp
-data/uploads/
+data/db.json.bak
+data/db.json*.tmp
+data/uploads/*
+!data/uploads/README.txt
 */data/db.json
-*/data/db.json.tmp
-*/data/uploads/
+*/data/db.json.bak
+*/data/db.json*.tmp
+*/data/uploads/*
+!*/data/uploads/README.txt
 *.log
 .DS_Store
 
