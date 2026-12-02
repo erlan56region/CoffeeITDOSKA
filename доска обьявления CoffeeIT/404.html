@@ -10053,46 +10053,48 @@ if (typeof window.EventSource === 'function') {
       </div>`
     ).join('');
 
-    openModal(
-      '🎬 Выберите заставку первого входа (10 вариантов)',
-      `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+    openModal({
+      title: '🎬 Выберите заставку первого входа (10 вариантов)',
+      body: `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <div class="small muted">Все 10 анимаций работают вживую ниже. Нажмите <b>«▶ На весь экран»</b> для проверки или <b>«✓ Выбрать №…»</b> и напишите номер понравившегося варианта в чат.</div>
         <button type="button" class="btn btn-sm" id="splash-modal-theme-btn">🌓 Светлая / Тёмная тема</button>
       </div>
-      <div class="splash-gallery-grid">${cardsHtml}</div>`
-    );
+      <div class="splash-gallery-grid">${cardsHtml}</div>`,
+      actions: [{ label: 'Закрыть' }],
+      onMount: (root, close) => {
+        const modalEl = root.classList && root.classList.contains('modal') ? root : root.querySelector('.modal');
+        if (modalEl) modalEl.style.maxWidth = '920px';
 
-    const modalEl = document.querySelector('#modal-root .modal');
-    if (modalEl) modalEl.style.maxWidth = '920px';
+        const themeBtn = root.querySelector('#splash-modal-theme-btn');
+        if (themeBtn) {
+          themeBtn.onclick = () => {
+            const cur = document.documentElement.getAttribute('data-theme') || 'light';
+            UI.applyTheme(cur === 'dark' ? 'light' : 'dark');
+          };
+        }
 
-    const themeBtn = document.getElementById('splash-modal-theme-btn');
-    if (themeBtn) {
-      themeBtn.onclick = () => {
-        const cur = document.documentElement.getAttribute('data-theme') || 'light';
-        UI.applyTheme(cur === 'dark' ? 'light' : 'dark');
-      };
-    }
+        root.querySelectorAll('[data-preview-splash]').forEach((btn) => {
+          btn.onclick = () => {
+            const num = Number(btn.dataset.previewSplash);
+            playSplashFullscreen(num, 2200);
+          };
+        });
 
-    document.querySelectorAll('[data-preview-splash]').forEach((btn) => {
-      btn.onclick = () => {
-        const num = Number(btn.dataset.previewSplash);
-        playSplashFullscreen(num, 2200);
-      };
-    });
-
-    document.querySelectorAll('[data-pick-splash]').forEach((btn) => {
-      btn.onclick = () => {
-        const num = Number(btn.dataset.pickSplash);
-        try {
-          localStorage.setItem('coffeeit:splash_variant:v1', String(num));
-          sessionStorage.removeItem('coffeeit:splash_seen:v1');
-        } catch (e) {}
-        closeModal();
-        playSplashFullscreen(num, 1900);
-        setTimeout(() => {
-          toast(`✅ Включён вариант №${num}! Напишите «вариант ${num}» в чат, чтобы оставить только его.`);
-        }, 450);
-      };
+        root.querySelectorAll('[data-pick-splash]').forEach((btn) => {
+          btn.onclick = () => {
+            const num = Number(btn.dataset.pickSplash);
+            try {
+              localStorage.setItem('coffeeit:splash_variant:v1', String(num));
+              sessionStorage.removeItem('coffeeit:splash_seen:v1');
+            } catch (e) {}
+            close();
+            playSplashFullscreen(num, 1900);
+            setTimeout(() => {
+              toast(`✅ Включён вариант №${num}! Напишите «вариант ${num}» в чат, чтобы оставить только его.`);
+            }, 450);
+          };
+        });
+      },
     });
   }
 
