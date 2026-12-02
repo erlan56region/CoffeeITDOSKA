@@ -252,6 +252,9 @@ const swExists = fs.existsSync(path.join(ROOT, 'public', 'sw.js'));
 check(
   swExists &&
   html.includes('id="notif-bell-btn"') &&
+  html.includes('id="coffeeit-splash"') &&
+  html.includes('site-splash-letter') &&
+  /@keyframes coffeeitSpinC/.test(css) &&
   renderedScreens.home_map_and_subcats.includes('id="save-search-btn"') &&
   renderedScreens.home_grid_discounted.includes('ad-price-old') &&
   renderedScreens.adPage_buyer.includes('ad-price-old') &&
