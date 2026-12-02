@@ -3,7 +3,8 @@
 В этой папке собраны только чистые боевые файлы (без пробелов и кириллицы в путях и без временных файлов разработки). Проект не требует установки внешних npm-пакетов (`0 dependencies`) и запускается сразу на **Node.js >= 18**.
 
 ## Структура папки `hosting/`
-- `app.js` — универсальная точка входа (подходит для панелей ISPmanager, cPanel, Passenger, Beget, Timeweb, PM2 и Docker).
+- `coffeeit-single.js` — автономный вариант **«весь сайт и сервер в 1 файле»** (достаточно положить только его в любую папку и запустить `node coffeeit-single.js` — папку `data/` он создаст сам).
+- `app.js` — универсальная точка входа для классической сборки по папкам (подходит для панелей ISPmanager, cPanel, Passenger, Beget, Timeweb, PM2 и Docker).
 - `package.json` — запуск через `npm start`.
 - `.env.example` — шаблон переменных окружения (скопируйте в `.env` на сервере).
 - `server/` — сервер, REST API, SSE-шина реального времени, VAPID Web Push, OAuth Яндекс ID / Telegram и хранилище `db.js`.
@@ -16,6 +17,9 @@
 ---
 
 ## Быстрый запуск по типам хостинга
+
+### Вариант 0. Самый быстрый — всё в 1 файле (`coffeeit-single.js`)
+Загрузите только один файл `coffeeit-single.js` в пустую папку на хостинге и укажите его файлом запуска (`node coffeeit-single.js`). Сервер автоматически поднимет витрину v1.1, чат, OAuth, Push-уведомления и сам создаст рядом папку `data/` (`db.json`, `db.json.bak`, `uploads/`).
 
 ### Вариант А. VPS / VDS (Timeweb, Beget VPS, Reg.ru VPS, Selectel — Ubuntu/Debian)
 ```bash
