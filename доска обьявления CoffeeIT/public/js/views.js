@@ -1009,67 +1009,10 @@
         </div>
       </div>`;
       })() : '') + (activeTab === 'admin' && isAdmin ? (() => {
-        const st = (adminData && adminData.stats) || { realRegistrations: 0, totalUsers: 0, activeAds: 0, totalDeals: 0, byProvider: { phone: 0, yandex: 0, telegram: 0 } };
-        const regs = (adminData && adminData.registrations) || [];
         const oa = (adminData && adminData.oauth) || { liveMode: false, yandexClientId: '', telegramBotId: '', telegramBotUsername: '', yandexRedirectUri: '', domain: '' };
-        const providerBadge = (p, tgUser) => {
-          if (p === 'yandex') return `<span class="pill" style="background:#fc3f1d18;color:#fc3f1d;font-weight:700">Яндекс ID</span>`;
-          if (p === 'telegram') return `<span class="pill" style="background:#2aabee1f;color:#229ED9;font-weight:700">Telegram${tgUser ? ' @' + esc(tgUser) : ''}</span>`;
-          return `<span class="pill">По номеру</span>`;
-        };
         return `
       <div class="cab-pane admin-pane" style="display:flex;flex-direction:column;gap:18px;max-width:940px">
-        <div class="admin-stats-grid">
-          <div class="card card-pad admin-stat-card">
-            <div class="small muted">Реальных регистраций</div>
-            <div class="admin-stat-num">${st.realRegistrations}</div>
-          </div>
-          <div class="card card-pad admin-stat-card">
-            <div class="small muted">Через Яндекс ID</div>
-            <div class="admin-stat-num">${st.byProvider.yandex || 0}</div>
-          </div>
-          <div class="card card-pad admin-stat-card">
-            <div class="small muted">Через Telegram</div>
-            <div class="admin-stat-num">${st.byProvider.telegram || 0}</div>
-          </div>
-          <div class="card card-pad admin-stat-card">
-            <div class="small muted">По номеру и паролю</div>
-            <div class="admin-stat-num">${st.byProvider.phone || 0}</div>
-          </div>
-        </div>
-
-        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <div>
-              <div class="card-title" style="margin:0">Реальные регистрации клиентов</div>
-              <div class="small muted">Все новые аккаунты, созданные клиентами через Яндекс ID, Telegram или форму регистрации</div>
-            </div>
-            <button type="button" class="btn btn-sm" id="btn-admin-refresh">↻ Обновить</button>
-          </div>
-
-          ${regs.length === 0 ? `
-            <div style="padding:18px 14px;border-radius:12px;background:var(--bg2);text-align:center" class="small muted">
-              Пока нет новых клиентских регистраций. Зарегистрируйте нового клиента на странице <a href="/auth" data-link style="color:var(--primary);text-decoration:underline">Вход и регистрация</a> — запись сразу появится здесь.
-            </div>
-          ` : `
-            <div class="admin-regs-list">
-              ${regs.map((r) => `
-                <div class="admin-reg-item">
-                  <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1">
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                      <b>${esc(r.name)}</b>
-                      ${providerBadge(r.authProvider, r.telegramUsername)}
-                    </div>
-                    <div class="small muted" style="word-break:break-word">
-                      ${esc(r.phone)} · ${esc(r.city || '—')} · объявлений: ${r.adsCount || 0}
-                    </div>
-                  </div>
-                  <div class="small muted" style="flex-shrink:0">${esc(UI.fmtDate ? UI.fmtDate(r.createdAt) : new Date(r.createdAt).toLocaleString('ru-RU'))}</div>
-                </div>
-              `).join('')}
-            </div>
-          `}
-        </div>
+        <div id="admin-live-overview-root">${adminOverviewSection(adminData)}</div>
 
         <form id="admin-oauth-form" class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
@@ -1419,6 +1362,96 @@
     </div>`;
   }
 
+  function adminOverviewSection(adminData) {
+    const st = (adminData && adminData.stats) || { realRegistrations: 0, savedCabinets: 0, totalUsers: 0, activeAds: 0, totalDeals: 0, byProvider: { phone: 0, yandex: 0, telegram: 0 } };
+    const regs = (adminData && adminData.registrations) || [];
+    const providerBadge = (p, tgUser) => {
+      if (p === 'yandex') return `<span class="pill" style="background:#fc3f1d18;color:#fc3f1d;font-weight:700">Яндекс ID</span>`;
+      if (p === 'telegram') return `<span class="pill" style="background:#2aabee1f;color:#229ED9;font-weight:700">Telegram${tgUser ? ' @' + esc(tgUser) : ''}</span>`;
+      return `<span class="pill">По номеру</span>`;
+    };
+    const sellerLabel = (t) => {
+      if (t === 'company') return 'Компания / ИП';
+      if (t === 'self_employed') return 'Самозанятый (НПД)';
+      return 'Частное лицо';
+    };
+    const fmtTs = (ts) => {
+      if (!ts) return '';
+      return UI.fmtDate ? UI.fmtDate(ts) : new Date(ts).toLocaleString('ru-RU');
+    };
+    return `
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="admin-stats-grid">
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Новых регистраций</div>
+            <div class="admin-stat-num">${st.realRegistrations || 0}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Сохранили кабинет</div>
+            <div class="admin-stat-num" style="color:var(--primary)">${st.savedCabinets || 0}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Яндекс ID / Telegram</div>
+            <div class="admin-stat-num">${(st.byProvider && st.byProvider.yandex) || 0} / ${(st.byProvider && st.byProvider.telegram) || 0}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">По номеру (+7)</div>
+            <div class="admin-stat-num">${(st.byProvider && st.byProvider.phone) || 0}</div>
+          </div>
+        </div>
+
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <div class="card-title" style="margin:0">Регистрации и данные личных кабинетов</div>
+                <span class="pill green" style="font-size:11.5px;font-weight:700">● Автообновление активно</span>
+              </div>
+              <div class="small muted" style="margin-top:2px">Все новые пользователи, зашедшие на сайт, зарегистрировавшиеся и сохранившие данные своего личного кабинета</div>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-admin-refresh">↻ Обновить сейчас</button>
+          </div>
+
+          ${regs.length === 0 ? `
+            <div style="padding:18px 14px;border-radius:12px;background:var(--bg2);text-align:center" class="small muted">
+              Пока нет новых клиентских регистраций или сохранённых кабинетов. Зарегистрируйте клиента на странице <a href="/auth" data-link style="color:var(--primary);text-decoration:underline">Вход и регистрация</a> или сохраните профиль в кабинете — данные сразу появятся здесь автоматически.
+            </div>
+          ` : `
+            <div class="admin-regs-list">
+              ${regs.map((r) => `
+                <div class="admin-reg-item">
+                  <div style="display:flex;flex-direction:column;gap:5px;min-width:0;flex:1">
+                    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                      <a href="/user/${esc(r.id)}" data-link style="font-weight:800;color:var(--text);text-decoration:underline;text-underline-offset:2px">${esc(r.name)}</a>
+                      ${providerBadge(r.authProvider, r.telegramUsername)}
+                      ${r.hasSavedCabinet ? '<span class="pill green" style="font-weight:700">✓ Кабинет сохранён</span>' : ''}
+                      ${r.isPro ? '<span class="pill gold" style="font-weight:700">PRO</span>' : ''}
+                    </div>
+                    <div class="small" style="word-break:break-word;line-height:1.45">
+                      <b>${esc(r.phone)}</b> · г. ${esc(r.city || '—')} · ${esc(sellerLabel(r.sellerType))}${r.inn ? ` · ИНН <code>${esc(r.inn)}</code>${r.innVerified ? ' ✓' : ''}` : ''}
+                    </div>
+                    ${r.shopName || r.about ? `
+                      <div class="small muted" style="word-break:break-word;line-height:1.4">
+                        ${r.shopName ? `Витрина: <b>${esc(r.shopName)}</b>${r.shopHours ? ' (' + esc(r.shopHours) + ')' : ''}${r.about ? ' · ' : ''}` : ''}${r.about ? `О себе: «${esc(r.about)}»` : ''}
+                      </div>
+                    ` : ''}
+                    <div class="small muted" style="word-break:break-word">
+                      Объявлений: <b>${r.adsCount || 0}</b> · Избранное: <b>${r.favoritesCount || 0}</b> · Подписок: <b>${r.subsCount || 0}</b> · Сделок: <b>${r.dealsCount || 0}</b>
+                    </div>
+                  </div>
+                  <div class="small muted" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0;font-size:12px">
+                    <span>Рег.: ${esc(fmtTs(r.createdAt))}</span>
+                    ${r.cabinetSavedAt ? `<span style="color:var(--primary);font-weight:600">Кабинет: ${esc(fmtTs(r.cabinetSavedAt))}</span>` : ''}
+                    ${r.lastLoginAt && r.lastLoginAt !== r.createdAt ? `<span>Вход: ${esc(fmtTs(r.lastLoginAt))}</span>` : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      </div>`;
+  }
+
   function loginRequired(text) {
     return `<div class="container"><div class="empty" style="max-width:560px;margin:40px auto">
       <h3 style="margin-bottom:8px">Нужен аккаунт</h3>
@@ -1437,5 +1470,5 @@
     </div></div>`;
   }
 
-  window.Views = { home, adPage, adForm, chats, chatPanel, deals, favorites, profile, settings, myAds, proPage, auth, notFound, adCard, loginRequired, RU_PLACES, RF_DELIVERY_LABELS, getCategoryTree, subsForCategory, catIcon };
+  window.Views = { home, adPage, adForm, chats, chatPanel, deals, favorites, profile, settings, adminOverviewSection, myAds, proPage, auth, notFound, adCard, loginRequired, RU_PLACES, RF_DELIVERY_LABELS, getCategoryTree, subsForCategory, catIcon };
 })();

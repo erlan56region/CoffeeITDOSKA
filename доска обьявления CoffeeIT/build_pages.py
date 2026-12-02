@@ -174,10 +174,53 @@ function idbPut(value) {
   });
 }
 
-// Синхронное чтение всегда из памяти; память наполняется при старте (initStore)
+const USERS_MIRROR_KEY = 'coffeeit:users_mirror:v1';
+
+function saveUsersMirror(users) {
+  if (!Array.isArray(users)) return;
+  try {
+    // Без тяжёлых data:-аватаров >64КБ, чтобы зеркало пользователей всегда мгновенно влезало в localStorage
+    const slim = users.map((u) => {
+      const copy = Object.assign({}, u);
+      if (typeof copy.avatar === 'string' && copy.avatar.startsWith('data:') && copy.avatar.length > 65536) {
+        copy.avatar = null;
+      }
+      return copy;
+    });
+    localStorage.setItem(USERS_MIRROR_KEY, JSON.stringify(slim));
+  } catch (e) {}
+}
+
+function mergeUsersMirror(d) {
+  if (!d || !Array.isArray(d.users)) return d;
+  try {
+    const raw = localStorage.getItem(USERS_MIRROR_KEY);
+    if (!raw) return d;
+    const mirrored = JSON.parse(raw);
+    if (!Array.isArray(mirrored)) return d;
+    for (const mu of mirrored) {
+      if (!mu || !mu.id) continue;
+      const existing = d.users.find((x) => x.id === mu.id || (mu.phone && x.phone === mu.phone));
+      if (!existing) {
+        d.users.push(mu);
+      } else {
+        const mStamp = Math.max(mu.cabinetSavedAt || 0, mu.updatedAt || 0, mu.lastLoginAt || 0, mu.createdAt || 0);
+        const eStamp = Math.max(existing.cabinetSavedAt || 0, existing.updatedAt || 0, existing.lastLoginAt || 0, existing.createdAt || 0);
+        if (mStamp > eStamp || (mu.hasSavedCabinet && !existing.hasSavedCabinet)) {
+          const keepAvatar = existing.avatar || mu.avatar || null;
+          Object.assign(existing, mu, { id: existing.id, avatar: mu.avatar || keepAvatar });
+        }
+      }
+    }
+  } catch (e) {}
+  return d;
+}
+
+// Синхронное чтение всегда из памяти + подтягивание свежего зеркала пользователей из localStorage
 function readData() {
   if (!memData) memData = seedData();
-  else ensureAdminInStore(memData);
+  mergeUsersMirror(memData);
+  ensureAdminInStore(memData);
   return memData;
 }
 
@@ -192,23 +235,47 @@ async function storageInfo() {
   return { usage: 0, quota: 0 };
 }
 
-// Сохранение: пишем в память сразу, на диск — по цепочке (чтобы не гонялись записи).
-// Возвращаем промис с ошибкой записи (если она случится), но не «залипаем» ею для чтения.
+// Сохранение: пишем в память и зеркало пользователей сразу, на диск (IndexedDB) — по цепочке.
 let pendingSnapshot = null;   // что уже отправлено на запись
 
 function writeData(d, force) {
   memData = d;
+  saveUsersMirror(d && d.users);
+  try {
+    if (typeof pushBus !== 'undefined' && pushBus) {
+      pushBus.postMessage({ __syncStore: true, at: Date.now() });
+    }
+  } catch (e) {}
   const snapshot = JSON.stringify(d);
-  // Одинаковые снимки подряд второй раз не пишем: частые GET-чтения (просмотры,
-  // прочитанность) не должны гонять мегабайты в IndexedDB на каждый переход.
   if (!force && snapshot === pendingSnapshot) return persistChain;
   pendingSnapshot = snapshot;
   const task = persistChain.then(() => idbPut(snapshot)).then(
     () => { return true; },
-    (err) => { pendingSnapshot = null; console.error('Не удалось сохранить данные:', err); throw err; }
+    (err) => {
+      pendingSnapshot = null;
+      if (err && err.message !== 'no-idb') console.error('Не удалось сохранить данные в IndexedDB:', err);
+      return true;
+    }
   );
-  persistChain = task.catch(() => {}); // цепочка продолжается даже после ошибки
+  persistChain = task.catch(() => {});
   return task;
+}
+
+// Подтягивание свежих данных из IndexedDB + зеркала localStorage (между вкладками и для кабинета админа)
+async function reloadLatestStore() {
+  try {
+    const stored = await idbGet();
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed && Array.isArray(parsed.users)) {
+        memData = parsed;
+      }
+    }
+  } catch (e) {}
+  if (!memData) memData = seedData();
+  mergeUsersMirror(memData);
+  ensureAdminInStore(memData);
+  return memData;
 }
 
 // Ждём, пока все записи доедут до IndexedDB (нужно перед перезагрузкой)
@@ -229,13 +296,40 @@ async function initStore() {
     } else {
       memData = seedData();
     }
-    writeData(memData, true);
   }
+  mergeUsersMirror(memData);
+  ensureAdminInStore(memData);
+  writeData(memData, true);
   return memData;
 }
 
-function getSession() { try { return localStorage.getItem(SESSION_KEY); } catch (e) { return null; } }
-function setSession(id) { try { localStorage.setItem(SESSION_KEY, id || ''); } catch (e) {} }
+let tabSessionPinned = undefined;
+function getSession() {
+  if (tabSessionPinned !== undefined) return tabSessionPinned;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const ss = sessionStorage.getItem(SESSION_KEY);
+      if (ss !== null) {
+        tabSessionPinned = ss;
+        return ss;
+      }
+    }
+  } catch (e) {}
+  try {
+    const ls = localStorage.getItem(SESSION_KEY) || '';
+    tabSessionPinned = ls;
+    if (ls && typeof sessionStorage !== 'undefined') {
+      try { sessionStorage.setItem(SESSION_KEY, ls); } catch (e2) {}
+    }
+    return ls;
+  } catch (e) { return null; }
+}
+function setSession(id) {
+  const val = id || '';
+  tabSessionPinned = val;
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(SESSION_KEY, val); } catch (e) {}
+  try { localStorage.setItem(SESSION_KEY, val); } catch (e) {}
+}
 
 function normalizePhone(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
@@ -251,6 +345,51 @@ function emitStaticEvent(userIds, eventName, payload) {
   const detail = { userIds: (userIds || []).filter(Boolean), event: eventName, payload: payload || {} };
   try { window.dispatchEvent(new CustomEvent('coffeeit:static-sse', { detail })); } catch (e) {}
   try { if (pushBus) pushBus.postMessage(detail); } catch (e) {}
+}
+if (pushBus) {
+  pushBus.addEventListener('message', (ev) => {
+    const msg = ev && ev.data;
+    if (msg && msg.__syncStore) {
+      reloadLatestStore().catch(() => {});
+    }
+  });
+}
+window.addEventListener('storage', (ev) => {
+  if (ev && ev.key === USERS_MIRROR_KEY) {
+    reloadLatestStore().then((d) => {
+      const adminIds = (d.users || []).filter(x => x.isAdmin).map(x => x.id);
+      if (adminIds.length) {
+        const detail = { userIds: adminIds, event: 'admin_update', payload: { at: Date.now() } };
+        try { window.dispatchEvent(new CustomEvent('coffeeit:static-sse', { detail })); } catch (e) {}
+      }
+    }).catch(() => {});
+  }
+});
+function notifyAdminsStatic(d, u, kind) {
+  if (!d || !u || u.isAdmin) return;
+  const adminIds = (d.users || []).filter(x => x.isAdmin).map(x => x.id);
+  if (!adminIds.length) return;
+  emitStaticEvent(adminIds, 'admin_update', { userId: u.id, kind: kind || 'update', at: Date.now() });
+  if (kind === 'register') {
+    const provLabel = u.authProvider === 'yandex' ? 'Яндекс ID' : (u.authProvider === 'telegram' ? 'Telegram' : 'по номеру');
+    pushNotifyStatic(d, adminIds, {
+      category: 'reviews',
+      type: 'admin_user_registered',
+      title: 'Новая регистрация: ' + u.name,
+      body: u.phone + ' · г. ' + (u.city || '—') + ' (вход ' + provLabel + ')',
+      url: '/me?tab=admin',
+      tag: 'adm-reg-' + u.id,
+    });
+  } else if (kind === 'cabinet') {
+    pushNotifyStatic(d, adminIds, {
+      category: 'reviews',
+      type: 'admin_cabinet_saved',
+      title: 'Обновлён личный кабинет: ' + u.name,
+      body: u.phone + ' · г. ' + (u.city || '—') + (u.shopName ? ' · магазин «' + u.shopName + '»' : '') + (u.inn ? ' · ИНН ' + u.inn : ''),
+      url: '/me?tab=admin',
+      tag: 'adm-cab-' + u.id,
+    });
+  }
 }
 function fmtRub(n) {
   const v = Math.round(Number(n) || 0);
@@ -389,6 +528,8 @@ const repo = {
     const phone = normalizePhone(body.phone);
     const u = d.users.find(x => x.phone === phone);
     if (!u || u.password !== hashPass(body.password)) { const e = new Error('Неверный телефон или пароль'); e.status = 401; throw e; }
+    u.lastLoginAt = Date.now();
+    if (!u.isAdmin && (!u.isSeed || u.hasSavedCabinet)) notifyAdminsStatic(d, u, 'login');
     setSession(u.id);
     return { user: publicUser(u) };
   },
@@ -401,12 +542,13 @@ const repo = {
     if (!phone) { const e = new Error('Телефон в формате +7 999 000-00-00'); e.status = 400; throw e; }
     if (password.length < 6) { const e = new Error('Пароль не короче 6 символов'); e.status = 400; throw e; }
     if (d.users.some(u => u.phone === phone)) { const e = new Error('Такой номер уже зарегистрирован'); e.status = 409; throw e; }
+    const ts = Date.now();
     const u = { id: this.nextId('u_'), name, phone, password: hashPass(password),
       city: String(body.city || '').trim() || 'Москва',
-      about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+      about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
       verified: false, isSeed: false, isRealRegistration: true, authProvider: 'phone' };
     d.users.push(u);
-    writeData(d);
+    notifyAdminsStatic(d, u, 'register');
     setSession(u.id);
     return { user: publicUser(u) };
   },
@@ -420,6 +562,8 @@ const repo = {
     if (name.length < 2) { const e = new Error('Укажите ваше имя'); e.status = 400; throw e; }
     if (!phone) { const e = new Error('Укажите номер телефона в формате +7 (999) 000-00-00'); e.status = 400; throw e; }
     let u = d.users.find(x => x.phone === phone && !x.isAdmin);
+    const isNew = !u;
+    const ts = Date.now();
     if (!u) {
       if (d.users.some(x => x.phone === phone && x.isAdmin)) {
         const e = new Error('Для аккаунта администратора используйте вход по паролю');
@@ -429,20 +573,30 @@ const repo = {
       u = {
         id: this.nextId('u_'),
         name, phone,
-        password: hashPass('oauth_' + phone + '_' + Date.now()),
+        password: hashPass('oauth_' + phone + '_' + ts),
         city, about: '', avatar: null,
-        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
         verified: true, isSeed: false, isRealRegistration: true,
         telegramUsername: provider === 'telegram' ? telegramUsername : '',
         authProvider: provider,
       };
       d.users.push(u);
     } else {
-      if (!u.isSeed) { u.name = name || u.name; if (city) u.city = city; }
+      if (!u.isSeed) {
+        u.name = name || u.name;
+        if (city) u.city = city;
+      } else {
+        u.hasSavedCabinet = true;
+        u.cabinetSavedAt = ts;
+        if (name) u.name = name;
+        if (city) u.city = city;
+      }
       if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
       u.verified = true;
+      u.lastLoginAt = ts;
+      u.updatedAt = ts;
     }
-    writeData(d);
+    notifyAdminsStatic(d, u, isNew ? 'register' : 'cabinet');
     setSession(u.id);
     return { user: publicUser(u) };
   },
@@ -453,34 +607,57 @@ const repo = {
     if (!me || !me.isAdmin) { const e = new Error('Доступ разрешён только администратору'); e.status = 403; throw e; }
     const saved = (d.meta && d.meta.oauthConfig) || {};
     const base = window.location.origin + (window.__BASE_PATH__ || '');
-    const realUsers = d.users
-      .filter(u => !u.isSeed && !u.isAdmin)
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    const trackedUsers = d.users
+      .filter(u => !u.isAdmin && (!u.isSeed || u.hasSavedCabinet))
+      .sort((a, b) => {
+        const ta = Math.max(a.cabinetSavedAt || 0, a.updatedAt || 0, a.lastLoginAt || 0, a.createdAt || 0);
+        const tb = Math.max(b.cabinetSavedAt || 0, b.updatedAt || 0, b.lastLoginAt || 0, b.createdAt || 0);
+        return tb - ta;
+      })
       .map(u => ({
         id: u.id,
         name: u.name,
         phone: u.phone,
         city: u.city || '—',
+        about: u.about || '',
         authProvider: u.authProvider || 'phone',
         telegramUsername: u.telegramUsername || '',
         verified: !!u.verified,
+        sellerType: u.sellerType || 'private',
+        inn: u.inn || '',
+        innVerified: !!u.innVerified,
+        isPro: !!u.isPro,
+        shopName: u.shopName || '',
+        shopHours: u.shopHours || '',
+        isRealRegistration: !u.isSeed,
+        hasSavedCabinet: !!u.hasSavedCabinet,
         createdAt: u.createdAt,
+        updatedAt: u.updatedAt || u.createdAt,
+        cabinetSavedAt: u.cabinetSavedAt || null,
+        lastLoginAt: u.lastLoginAt || u.createdAt || null,
         adsCount: d.ads.filter(ad => ad.ownerId === u.id).length,
+        favoritesCount: (d.favorites || []).filter(f => f.userId === u.id).length,
+        dealsCount: (d.deals || []).filter(dl => dl.fromId === u.id || dl.toId === u.id).length,
+        subsCount: (d.searchSubscriptions || []).filter(s => s.userId === u.id).length
+          + (d.sellerSubscriptions || []).filter(s => s.userId === u.id).length,
       }));
+    const onlyReal = trackedUsers.filter(u => u.isRealRegistration);
     const byProvider = {
-      phone: realUsers.filter(u => u.authProvider === 'phone').length,
-      yandex: realUsers.filter(u => u.authProvider === 'yandex').length,
-      telegram: realUsers.filter(u => u.authProvider === 'telegram').length,
+      phone: onlyReal.filter(u => u.authProvider === 'phone').length,
+      yandex: onlyReal.filter(u => u.authProvider === 'yandex').length,
+      telegram: onlyReal.filter(u => u.authProvider === 'telegram').length,
     };
     return {
       stats: {
-        realRegistrations: realUsers.length,
+        realRegistrations: onlyReal.length,
+        savedCabinets: trackedUsers.filter(u => u.hasSavedCabinet).length,
+        trackedUsers: trackedUsers.length,
         totalUsers: d.users.filter(u => !u.isAdmin).length,
         activeAds: d.ads.filter(x => x.status === 'active').length,
         totalDeals: d.deals.length,
         byProvider,
       },
-      registrations: realUsers,
+      registrations: trackedUsers,
       oauth: {
         liveMode: Boolean(saved.liveMode),
         yandexClientId: saved.yandexClientId || '',
@@ -526,31 +703,36 @@ const repo = {
     const fullName = [info.first_name, info.last_name].filter(Boolean).join(' ').trim()
       || info.real_name || info.display_name || info.login || 'Пользователь Яндекс ID';
     let u = d.users.find(x => x.yandexId === yandexId || (normPhone && x.phone === normPhone));
+    const isNew = !u;
+    const ts = Date.now();
     if (!u) {
       u = {
         id: this.nextId('u_'),
         name: fullName,
-        phone: normPhone || ('+7000' + String(Date.now()).slice(-7)),
+        phone: normPhone || ('+7000' + String(ts).slice(-7)),
         password: hashPass('yandex_oauth_' + yandexId),
         city: 'Москва',
         about: '',
         avatar: info.default_avatar_id && !info.is_avatar_empty
           ? 'https://avatars.yandex.net/get-yapic/' + info.default_avatar_id + '/islands-200'
           : null,
-        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
         verified: Boolean(normPhone), isSeed: false, isRealRegistration: true, yandexId, authProvider: 'yandex',
       };
       d.users.push(u);
     } else {
       u.yandexId = yandexId;
       if (normPhone) u.verified = true;
+      u.lastLoginAt = ts;
+      u.updatedAt = ts;
     }
-    writeData(d);
+    notifyAdminsStatic(d, u, isNew ? 'register' : 'login');
+    await writeData(d, true);
     setSession(u.id);
     return { user: publicUser(u) };
   },
 
-  telegramVerifyLogin(body) {
+  async telegramVerifyLogin(body) {
     let tgProfile = null;
     if (body && body.authData && typeof body.authData === 'object') {
       const ad = body.authData;
@@ -576,6 +758,8 @@ const repo = {
     const username = String(tgProfile.username || '').replace(/^@/, '').trim();
     const photoUrl = String(tgProfile.photo_url || '').trim() || null;
     let u = d.users.find(x => x.telegramId === telegramId);
+    const isNew = !u;
+    const ts = Date.now();
     if (!u) {
       u = {
         id: this.nextId('u_'),
@@ -585,7 +769,7 @@ const repo = {
         city: 'Москва',
         about: '',
         avatar: photoUrl,
-        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
         verified: true, isSeed: false, isRealRegistration: true, telegramId, telegramUsername: username, authProvider: 'telegram',
       };
       d.users.push(u);
@@ -594,8 +778,11 @@ const repo = {
       if (username) u.telegramUsername = username;
       if (photoUrl && !u.avatar) u.avatar = photoUrl;
       u.verified = true;
+      u.lastLoginAt = ts;
+      u.updatedAt = ts;
     }
-    writeData(d);
+    notifyAdminsStatic(d, u, isNew ? 'register' : 'login');
+    await writeData(d, true);
     setSession(u.id);
     return { user: publicUser(u) };
   },
@@ -626,6 +813,13 @@ const repo = {
       if (!phone) { const e = new Error('Некорректный телефон'); e.status = 400; throw e; }
       if (d.users.some(x => x.phone === phone && x.id !== u.id)) { const e = new Error('Телефон занят'); e.status = 409; throw e; }
       u.phone = phone;
+    }
+    const ts = Date.now();
+    u.updatedAt = ts;
+    u.cabinetSavedAt = ts;
+    if (!u.isAdmin) {
+      u.hasSavedCabinet = true;
+      notifyAdminsStatic(d, u, 'cabinet');
     }
     return { user: publicUser(u) };
   },

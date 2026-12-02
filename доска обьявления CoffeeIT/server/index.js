@@ -321,6 +321,34 @@ function pushNotify(userIds, opts) {
   return created;
 }
 
+function notifyAdminsUserActivity(u, kind) {
+  if (!u || u.isAdmin) return;
+  const d = db();
+  const adminIds = (d.users || []).filter(x => x.isAdmin).map(x => x.id);
+  if (!adminIds.length) return;
+  publish(adminIds, 'admin_update', { userId: u.id, kind: kind || 'update', at: Date.now() });
+  if (kind === 'register') {
+    const provLabel = u.authProvider === 'yandex' ? 'Яндекс ID' : (u.authProvider === 'telegram' ? 'Telegram' : 'по номеру');
+    pushNotify(adminIds, {
+      category: 'reviews',
+      type: 'admin_user_registered',
+      title: `Новая регистрация: ${u.name}`,
+      body: `${u.phone} · г. ${u.city || '—'} (вход ${provLabel})`,
+      url: '/me?tab=admin',
+      tag: `adm-reg-${u.id}`,
+    });
+  } else if (kind === 'cabinet') {
+    pushNotify(adminIds, {
+      category: 'reviews',
+      type: 'admin_cabinet_saved',
+      title: `Обновлён личный кабинет: ${u.name}`,
+      body: `${u.phone} · г. ${u.city || '—'}${u.shopName ? ' · магазин «' + u.shopName + '»' : ''}${u.inn ? ' · ИНН ' + u.inn : ''}`,
+      url: '/me?tab=admin',
+      tag: `adm-cab-${u.id}`,
+    });
+  }
+}
+
 function dispatchAdPublishedNotifications(ad, authorUser) {
   if (!ad || ad.status !== 'active') return;
   const d = db();
@@ -431,34 +459,57 @@ async function api(req, res, pathname, query) {
     const eff = getEffectiveOAuthConfig();
 
     if (a1 === 'overview' && method === 'GET') {
-      const realUsers = d.users
-        .filter((u) => !u.isSeed && !u.isAdmin)
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      const trackedUsers = d.users
+        .filter((u) => !u.isAdmin && (!u.isSeed || u.hasSavedCabinet))
+        .sort((a, b) => {
+          const ta = Math.max(a.cabinetSavedAt || 0, a.updatedAt || 0, a.lastLoginAt || 0, a.createdAt || 0);
+          const tb = Math.max(b.cabinetSavedAt || 0, b.updatedAt || 0, b.lastLoginAt || 0, b.createdAt || 0);
+          return tb - ta;
+        })
         .map((u) => ({
           id: u.id,
           name: u.name,
           phone: u.phone,
           city: u.city || '—',
+          about: u.about || '',
           authProvider: u.authProvider || 'phone',
           telegramUsername: u.telegramUsername || '',
           verified: !!u.verified,
+          sellerType: u.sellerType || 'private',
+          inn: u.inn || '',
+          innVerified: !!u.innVerified,
+          isPro: !!u.isPro,
+          shopName: u.shopName || '',
+          shopHours: u.shopHours || '',
+          isRealRegistration: !u.isSeed,
+          hasSavedCabinet: !!u.hasSavedCabinet,
           createdAt: u.createdAt,
+          updatedAt: u.updatedAt || u.createdAt,
+          cabinetSavedAt: u.cabinetSavedAt || null,
+          lastLoginAt: u.lastLoginAt || u.createdAt || null,
           adsCount: d.ads.filter((ad) => ad.ownerId === u.id).length,
+          favoritesCount: (d.favorites || []).filter((f) => f.userId === u.id).length,
+          dealsCount: (d.deals || []).filter((dl) => dl.fromId === u.id || dl.toId === u.id).length,
+          subsCount: (d.searchSubscriptions || []).filter((s) => s.userId === u.id).length
+            + (d.sellerSubscriptions || []).filter((s) => s.userId === u.id).length,
         }));
+      const onlyReal = trackedUsers.filter((u) => u.isRealRegistration);
       const byProvider = {
-        phone: realUsers.filter((u) => u.authProvider === 'phone').length,
-        yandex: realUsers.filter((u) => u.authProvider === 'yandex').length,
-        telegram: realUsers.filter((u) => u.authProvider === 'telegram').length,
+        phone: onlyReal.filter((u) => u.authProvider === 'phone').length,
+        yandex: onlyReal.filter((u) => u.authProvider === 'yandex').length,
+        telegram: onlyReal.filter((u) => u.authProvider === 'telegram').length,
       };
       return json(res, 200, {
         stats: {
-          realRegistrations: realUsers.length,
+          realRegistrations: onlyReal.length,
+          savedCabinets: trackedUsers.filter((u) => u.hasSavedCabinet).length,
+          trackedUsers: trackedUsers.length,
           totalUsers: d.users.filter((u) => !u.isAdmin).length,
           activeAds: d.ads.filter((x) => x.status === 'active').length,
           totalDeals: d.deals.length,
           byProvider,
         },
-        registrations: realUsers,
+        registrations: trackedUsers,
         oauth: {
           liveMode: eff.liveMode,
           yandexClientId: eff.yandexClientId,
@@ -517,7 +568,9 @@ async function api(req, res, pathname, query) {
 
       const d = db();
       let u = d.users.find((x) => x.telegramId === telegramId);
+      const isNew = !u;
       if (!u) {
+        const ts = Date.now();
         u = {
           id: require('./db').id('u_'),
           name: fullName,
@@ -528,7 +581,9 @@ async function api(req, res, pathname, query) {
           avatar: photoUrl,
           ratingSum: 0,
           ratingCount: 0,
-          createdAt: Date.now(),
+          createdAt: ts,
+          updatedAt: ts,
+          lastLoginAt: ts,
           verified: true,
           isSeed: false,
           isRealRegistration: true,
@@ -542,10 +597,13 @@ async function api(req, res, pathname, query) {
         if (username) u.telegramUsername = username;
         if (photoUrl && !u.avatar) u.avatar = photoUrl;
         u.verified = true;
+        u.lastLoginAt = Date.now();
+        u.updatedAt = Date.now();
         if (!u.authProvider || u.authProvider === 'phone') u.authProvider = 'telegram';
       }
       const sid = S.login(u);
       save();
+      notifyAdminsUserActivity(u, isNew ? 'register' : 'login');
       res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
       return u;
     };
@@ -582,10 +640,12 @@ async function api(req, res, pathname, query) {
       if (!phone) return json(res, 400, { error: 'Укажите номер телефона в формате +7 (999) 000-00-00' });
       const d = db();
       let u = d.users.find((x) => x.phone === phone && !x.isAdmin);
+      const isNew = !u;
       if (!u) {
         if (d.users.some((x) => x.phone === phone && x.isAdmin)) {
           return json(res, 409, { error: 'Для аккаунта администратора используйте вход по паролю' });
         }
+        const ts = Date.now();
         u = {
           id: require('./db').id('u_'),
           name,
@@ -596,7 +656,9 @@ async function api(req, res, pathname, query) {
           avatar: null,
           ratingSum: 0,
           ratingCount: 0,
-          createdAt: Date.now(),
+          createdAt: ts,
+          updatedAt: ts,
+          lastLoginAt: ts,
           verified: true,
           isSeed: false,
           isRealRegistration: true,
@@ -608,12 +670,20 @@ async function api(req, res, pathname, query) {
         if (!u.isSeed) {
           u.name = name || u.name;
           if (city) u.city = city;
+        } else {
+          u.hasSavedCabinet = true;
+          u.cabinetSavedAt = Date.now();
+          if (name) u.name = name;
+          if (city) u.city = city;
         }
         if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
         u.verified = true;
+        u.lastLoginAt = Date.now();
+        u.updatedAt = Date.now();
       }
       const sid = S.login(u);
       save();
+      notifyAdminsUserActivity(u, isNew ? 'register' : 'cabinet');
       res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
       return json(res, 200, { user: S.publicUser(u) });
     }
@@ -762,11 +832,13 @@ async function api(req, res, pathname, query) {
 
         const d = db();
         let u = d.users.find(x => x.yandexId === yandexId || (normPhone && x.phone === normPhone));
+        const isNew = !u;
         if (!u) {
+          const ts = Date.now();
           u = {
             id: require('./db').id('u_'),
             name: fullName,
-            phone: normPhone || ('+7000' + String(Date.now()).slice(-7)),
+            phone: normPhone || ('+7000' + String(ts).slice(-7)),
             password: S.hashPassword(crypto.randomBytes(24).toString('hex')),
             city: 'Москва',
             about: '',
@@ -775,7 +847,9 @@ async function api(req, res, pathname, query) {
               : null,
             ratingSum: 0,
             ratingCount: 0,
-            createdAt: Date.now(),
+            createdAt: ts,
+            updatedAt: ts,
+            lastLoginAt: ts,
             verified: Boolean(normPhone),
             isSeed: false,
             isRealRegistration: true,
@@ -786,10 +860,13 @@ async function api(req, res, pathname, query) {
         } else {
           u.yandexId = yandexId;
           if (normPhone) u.verified = true;
+          u.lastLoginAt = Date.now();
+          u.updatedAt = Date.now();
           if (!u.authProvider || u.authProvider === 'phone') u.authProvider = 'yandex';
         }
         const sid = S.login(u);
         save();
+        notifyAdminsUserActivity(u, isNew ? 'register' : 'login');
         res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
         res.writeHead(302, { Location: '/?auth_ok=yandex' });
         return res.end();
@@ -818,11 +895,13 @@ async function api(req, res, pathname, query) {
         || info.real_name || info.display_name || info.login || 'Пользователь Яндекс ID';
       const d = db();
       let u = d.users.find(x => x.yandexId === yandexId || (normPhone && x.phone === normPhone));
+      const isNew = !u;
       if (!u) {
+        const ts = Date.now();
         u = {
           id: require('./db').id('u_'),
           name: fullName,
-          phone: normPhone || ('+7000' + String(Date.now()).slice(-7)),
+          phone: normPhone || ('+7000' + String(ts).slice(-7)),
           password: S.hashPassword(crypto.randomBytes(24).toString('hex')),
           city: 'Москва',
           about: '',
@@ -831,7 +910,9 @@ async function api(req, res, pathname, query) {
             : null,
           ratingSum: 0,
           ratingCount: 0,
-          createdAt: Date.now(),
+          createdAt: ts,
+          updatedAt: ts,
+          lastLoginAt: ts,
           verified: Boolean(normPhone),
           isSeed: false,
           isRealRegistration: true,
@@ -842,9 +923,12 @@ async function api(req, res, pathname, query) {
       } else {
         u.yandexId = yandexId;
         if (normPhone) u.verified = true;
+        u.lastLoginAt = Date.now();
+        u.updatedAt = Date.now();
       }
       const sid = S.login(u);
       save();
+      notifyAdminsUserActivity(u, isNew ? 'register' : 'login');
       res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
       return json(res, 200, { user: S.publicUser(u) });
     }
@@ -859,11 +943,12 @@ async function api(req, res, pathname, query) {
       if (password.length < 6) return json(res, 400, { error: 'Пароль не короче 6 символов' });
       const d = db();
       if (d.users.some(u => u.phone === phone)) return json(res, 409, { error: 'Такой номер уже зарегистрирован' });
+      const ts = Date.now();
       const u = {
         id: require('./db').id('u_'), name, phone,
         password: S.hashPassword(password),
         city: String(b.city || '').trim() || 'Москва', about: '', avatar: null,
-        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
         verified: false,
         isSeed: false,
         isRealRegistration: true,
@@ -872,6 +957,7 @@ async function api(req, res, pathname, query) {
       d.users.push(u);
       const token = S.login(u);
       save();
+      notifyAdminsUserActivity(u, 'register');
       res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
       return json(res, 201, { user: S.publicUser(u) });
     }
@@ -881,7 +967,10 @@ async function api(req, res, pathname, query) {
       const d = db();
       const u = d.users.find(x => x.phone === phone);
       if (!u || !S.checkPassword(b.password, u.password)) return json(res, 401, { error: 'Неверный телефон или пароль' });
+      u.lastLoginAt = Date.now();
       const token = S.login(u);
+      save();
+      if (!u.isAdmin && (!u.isSeed || u.hasSavedCabinet)) notifyAdminsUserActivity(u, 'login');
       res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
       return json(res, 200, { user: S.publicUser(u) });
     }
@@ -1173,7 +1262,12 @@ async function api(req, res, pathname, query) {
         if (db().users.some(u => u.phone === phone && u.id !== user.id)) return json(res, 409, { error: 'Телефон занят' });
         user.phone = phone;
       }
+      const ts = Date.now();
+      user.updatedAt = ts;
+      user.cabinetSavedAt = ts;
+      if (!user.isAdmin) user.hasSavedCabinet = true;
       save();
+      if (!user.isAdmin) notifyAdminsUserActivity(user, 'cabinet');
       return json(res, 200, { user: S.publicUser(user) });
     }
   }
