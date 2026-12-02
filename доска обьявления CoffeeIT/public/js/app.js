@@ -1515,19 +1515,85 @@
     });
   }
 
-  /* ---- Личный кабинет (/me) со вкладками: Профиль · Продвижение · Бизнес (PRO только после покупки промо) ---- */
+  async function loadAdminOverviewIfNeeded() {
+    if (!state.me || !state.me.isAdmin) {
+      state.adminOverview = null;
+      return null;
+    }
+    try {
+      state.adminOverview = await API.get('/api/admin/overview');
+      return state.adminOverview;
+    } catch (e) {
+      return state.adminOverview || null;
+    }
+  }
+
+  /* ---- Личный кабинет (/me) со вкладками: Админ · Профиль · Продвижение · Бизнес (PRO только после покупки промо) ---- */
   function bindSettingsView() {
     $$('[data-cab-tab]').forEach((btn) => {
-      btn.onclick = () => {
+      btn.onclick = async () => {
         const nextTab = btn.dataset.cabTab || 'profile';
         if (nextTab === 'pro' && !hasUnlockedPro()) return;
+        if (nextTab === 'admin' && !(state.me && state.me.isAdmin)) return;
         state.cabinetTab = nextTab;
-        const q = nextTab === 'profile' ? '' : '?tab=' + encodeURIComponent(nextTab);
+        const defaultTab = (state.me && state.me.isAdmin) ? 'admin' : 'profile';
+        const q = nextTab === defaultTab ? '' : '?tab=' + encodeURIComponent(nextTab);
         try { history.replaceState({}, '', toHref('/me' + q)); } catch (e) {}
-        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+        if (nextTab === 'admin') await loadAdminOverviewIfNeeded();
+        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
         bindSettingsView();
       };
     });
+
+    const refreshAdmBtn = $('#btn-admin-refresh');
+    if (refreshAdmBtn) {
+      refreshAdmBtn.onclick = async () => {
+        await loadAdminOverviewIfNeeded();
+        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
+        bindSettingsView();
+        toast('Список регистраций обновлён');
+      };
+    }
+
+    const adminOAuthForm = $('#admin-oauth-form');
+    if (adminOAuthForm) {
+      adminOAuthForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(adminOAuthForm);
+        const payload = {
+          liveMode: !!adminOAuthForm.querySelector('#adm-live-mode').checked,
+          yandexClientId: String(fd.get('yandexClientId') || '').trim(),
+          yandexClientSecret: String(fd.get('yandexClientSecret') || '').trim(),
+          telegramBotId: extractTelegramBotId(fd.get('telegramBotId')),
+          telegramBotUsername: String(fd.get('telegramBotUsername') || '').replace(/^@/, '').trim(),
+          tgBotToken: String(fd.get('tgBotToken') || '').trim(),
+        };
+        try {
+          await API.post('/api/admin/oauth-config', payload);
+          saveLocalOAuthConfig({
+            yandexClientId: payload.yandexClientId,
+            telegramBotId: payload.telegramBotId,
+            telegramBotUsername: payload.telegramBotUsername,
+            liveMode: payload.liveMode,
+          });
+          await loadAdminOverviewIfNeeded();
+          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
+          bindSettingsView();
+          toast('Настройки авторизации сохранены');
+        } catch (err) {
+          toast(err.message || 'Не удалось сохранить настройки', 'err');
+        }
+      };
+    }
+
+    const admTestYa = $('#btn-adm-test-yandex');
+    if (admTestYa) {
+      admTestYa.onclick = () => launchLiveYandexRedirect(true);
+    }
+    const admTestTg = $('#btn-adm-test-telegram');
+    if (admTestTg) {
+      admTestTg.onclick = () => launchLiveTelegramRedirect(true);
+    }
 
     renderMePromos();
 
@@ -1617,7 +1683,7 @@
           state.me = r.user;
           renderUserSlot(state.counts);
           toast('Изменения сохранены');
-          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
           bindSettingsView();
         } catch (err) { toast(err.message, 'err'); }
       };
@@ -1627,16 +1693,23 @@
   async function renderSettings(params) {
     if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы открыть личный кабинет.'); return; }
     const canSeePro = hasUnlockedPro();
+    const isAdmin = !!state.me.isAdmin;
     const tabParam = params && typeof params.get === 'function' ? params.get('tab') : '';
-    if (tabParam === 'promos' || tabParam === 'profile') state.cabinetTab = tabParam;
+    if (tabParam === 'admin' && isAdmin) state.cabinetTab = 'admin';
+    else if (tabParam === 'promos' || tabParam === 'profile') state.cabinetTab = tabParam;
     else if (tabParam === 'pro' && canSeePro) state.cabinetTab = 'pro';
+    else if (!tabParam && isAdmin && !state.cabinetTab) state.cabinetTab = 'admin';
+    else if (!tabParam && isAdmin) state.cabinetTab = 'admin';
     else if (!tabParam && state.cabinetTab === 'pro' && !canSeePro) state.cabinetTab = 'profile';
-    else if (tabParam === 'pro' && !canSeePro) {
+    else if ((tabParam === 'pro' && !canSeePro) || (tabParam === 'admin' && !isAdmin)) {
       state.cabinetTab = 'profile';
       try { history.replaceState({}, '', toHref('/me')); } catch (e) {}
     }
 
-    app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro });
+    if (state.cabinetTab === 'admin' && isAdmin) {
+      await loadAdminOverviewIfNeeded();
+    }
+    app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro, adminOverview: state.adminOverview });
     bindSettingsView();
   }
 
@@ -1758,23 +1831,21 @@
     }
   }
 
-  async function startRealYandexOAuth() {
+  async function launchLiveYandexRedirect(fromAdmin = false) {
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
     const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
 
-    // 1. Боевой серверный OAuth 2.0 + PKCE редирект
     if (providers.serverMode && providers.yandex && providers.yandex.configured) {
       location.href = '/api/auth/yandex/start';
-      return;
+      return true;
     }
     if (extBackend && !cfg.yandexClientId) {
       location.href = `${extBackend}/api/auth/yandex/start`;
-      return;
+      return true;
     }
 
-    // 2. Реальный браузерный OAuth 2.0 редирект на oauth.yandex.ru (работает в т.ч. на GitHub Pages!)
-    const clientId = String(cfg.yandexClientId || (providers.yandex && providers.yandex.clientId) || '').trim();
+    const clientId = String((providers.yandex && providers.yandex.clientId) || cfg.yandexClientId || '').trim();
     if (clientId) {
       const redirectUri = location.origin + (window.__BASE_PATH__ || '') + '/auth';
       const stateVal = randomBase64Url(18);
@@ -1786,15 +1857,145 @@
         state: stateVal,
       });
       location.href = `https://oauth.yandex.ru/authorize?${params.toString()}`;
-      return;
+      return true;
     }
 
-    // 3. Ключ ещё не прописан — открываем окно подключения реального YANDEX_CLIENT_ID
-    openOAuthSetupModal('yandex');
+    if (fromAdmin) {
+      toast('Укажите YANDEX_CLIENT_ID выше и нажмите «Сохранить настройки авторизации»', 'err', 4000);
+    }
+    return false;
+  }
+
+  async function launchLiveTelegramRedirect(fromAdmin = false) {
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
+
+    if (providers.serverMode && providers.telegram && providers.telegram.configured) {
+      location.href = '/api/auth/telegram/start';
+      return true;
+    }
+    if (extBackend && !cfg.telegramBotId) {
+      location.href = `${extBackend}/api/auth/telegram/start`;
+      return true;
+    }
+
+    const botId = extractTelegramBotId((providers.telegram && providers.telegram.botId) || cfg.telegramBotId || '');
+    if (botId) {
+      const returnTo = location.origin + (window.__BASE_PATH__ || '') + '/auth';
+      const params = new URLSearchParams({
+        bot_id: botId,
+        origin: location.origin,
+        embed: '0',
+        request_access: 'write',
+        return_to: returnTo,
+      });
+      location.href = `https://oauth.telegram.org/auth?${params.toString()}`;
+      return true;
+    }
+
+    if (fromAdmin) {
+      toast('Укажите числовой Bot ID выше и нажмите «Сохранить настройки авторизации»', 'err', 4000);
+    }
+    return false;
+  }
+
+  /* Чистая клиентская демо-регистрация / вход без вставок и технических подсказок */
+  function openClientDemoOAuthModal(provider = 'yandex') {
+    const isTg = provider === 'telegram';
+    const title = isTg ? 'Вход через Telegram' : 'Вход с Яндекс ID';
+    const btnClass = isTg ? 'btn-auth-telegram' : 'btn-auth-yandex';
+    const btnLabel = isTg ? 'Продолжить через Telegram' : 'Продолжить с Яндекс ID';
+    const badgeHtml = isTg
+      ? `<span class="auth-provider-ico telegram" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg></span>`
+      : `<span class="auth-provider-ico yandex" aria-hidden="true">Я</span>`;
+
+    openModal({
+      title,
+      body: `
+        <form id="client-oauth-demo-form" style="display:flex;flex-direction:column;gap:12px">
+          <div class="small muted" style="line-height:1.45">
+            Заполните контактные данные профиля, чтобы продолжить вход и размещать объявления.
+          </div>
+          <div class="field">
+            <label for="cdo-name">Ваше имя</label>
+            <input class="input" id="cdo-name" name="name" placeholder="Имя и фамилия" value="" autocomplete="name" required/>
+          </div>
+          <div class="field">
+            <label for="cdo-phone">Номер телефона</label>
+            <input class="input" id="cdo-phone" name="phone" placeholder="+7 (999) 000-00-00" value="" inputmode="tel" autocomplete="tel" required/>
+          </div>
+          ${isTg ? `
+          <div class="field">
+            <label for="cdo-tg">Имя пользователя в Telegram (необязательно)</label>
+            <input class="input" id="cdo-tg" name="telegramUsername" placeholder="@username" value=""/>
+          </div>` : ''}
+          <div class="field">
+            <label for="cdo-city">Город или населённый пункт</label>
+            <input class="input" id="cdo-city" name="city" list="ru-places-reg" placeholder="Ваш город или посёлок" value=""/>
+          </div>
+          <label style="display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.45;cursor:pointer">
+            <input type="checkbox" id="cdo-consent" style="margin-top:3px;flex-shrink:0" required/>
+            <span>Согласен(на) на обработку персональных данных (152-ФЗ).</span>
+          </label>
+          <button type="submit" class="btn btn-auth-provider ${btnClass}" style="margin-top:2px">
+            ${badgeHtml}
+            <span>${btnLabel}</span>
+          </button>
+        </form>
+      `,
+      onMount: (root, close) => {
+        const nameInp = root.querySelector('#cdo-name');
+        const phoneInp = root.querySelector('#cdo-phone');
+        if (nameInp) setTimeout(() => nameInp.focus(), 50);
+        if (phoneInp) {
+          phoneInp.addEventListener('input', () => {
+            const f = formatRuPhoneMask(phoneInp.value);
+            if (f) phoneInp.value = f;
+          });
+        }
+        const form = root.querySelector('#client-oauth-demo-form');
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const consent = root.querySelector('#cdo-consent');
+          if (!consent || !consent.checked) {
+            return toast('Подтвердите согласие на обработку персональных данных', 'err');
+          }
+          const fd = new FormData(form);
+          try {
+            await API.post('/api/auth/demo-oauth', {
+              provider,
+              name: fd.get('name'),
+              phone: fd.get('phone'),
+              city: fd.get('city'),
+              telegramUsername: fd.get('telegramUsername') || '',
+            });
+            saveConsentLog(provider, String(fd.get('phone') || provider));
+            close();
+            await loadMe(true);
+            toast(isTg ? 'Вход через Telegram выполнен!' : 'Вход с Яндекс ID выполнен!');
+            navigate('/');
+          } catch (err) {
+            toast(err.message || 'Проверьте введённые данные', 'err');
+          }
+        };
+      },
+    });
+  }
+
+  async function startRealYandexOAuth() {
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const isLive = !!(providers.liveMode || cfg.liveMode);
+    if (isLive) {
+      const redirected = await launchLiveYandexRedirect(false);
+      if (redirected) return;
+    }
+    openClientDemoOAuthModal('yandex');
   }
 
   async function startRealTelegramAuth() {
-    // 1. Если сайт уже открыт внутри Telegram Mini App — мгновенный вход по данным Telegram WebApp
+    // 1. Если открыто внутри Telegram Mini App — мгновенный вход
     const tgApp = window.Telegram && window.Telegram.WebApp;
     if (tgApp && tgApp.initDataUnsafe && tgApp.initDataUnsafe.user && tgApp.initDataUnsafe.user.id) {
       try {
@@ -1814,35 +2015,12 @@
 
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
-    const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
-
-    // 2. Серверный редирект на oauth.telegram.org/auth
-    if (providers.serverMode && providers.telegram && providers.telegram.configured) {
-      location.href = '/api/auth/telegram/start';
-      return;
+    const isLive = !!(providers.liveMode || cfg.liveMode);
+    if (isLive) {
+      const redirected = await launchLiveTelegramRedirect(false);
+      if (redirected) return;
     }
-    if (extBackend && !cfg.telegramBotId) {
-      location.href = `${extBackend}/api/auth/telegram/start`;
-      return;
-    }
-
-    // 3. Прямой браузерный редирект на официальный шлюз https://oauth.telegram.org/auth
-    const botId = extractTelegramBotId(cfg.telegramBotId || (providers.telegram && providers.telegram.botId) || '');
-    if (botId) {
-      const returnTo = location.origin + (window.__BASE_PATH__ || '') + '/auth';
-      const params = new URLSearchParams({
-        bot_id: botId,
-        origin: location.origin,
-        embed: '0',
-        request_access: 'write',
-        return_to: returnTo,
-      });
-      location.href = `https://oauth.telegram.org/auth?${params.toString()}`;
-      return;
-    }
-
-    // 4. Бот ещё не указан — открываем окно подключения Telegram-бота (@BotFather) и Яндекс ID
-    openOAuthSetupModal('telegram');
+    openClientDemoOAuthModal('telegram');
   }
 
   async function mountTelegramWidgetIfConfigured() {
@@ -1850,10 +2028,11 @@
     if (!slot) return;
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
-    const botUsername = String(cfg.telegramBotUsername || (providers.telegram && providers.telegram.botUsername) || '')
+    const isLive = !!(providers.liveMode || cfg.liveMode);
+    const botUsername = String((providers.telegram && providers.telegram.botUsername) || cfg.telegramBotUsername || '')
       .replace(/^@/, '')
       .trim();
-    if (!botUsername) {
+    if (!isLive || !botUsername) {
       slot.hidden = true;
       slot.innerHTML = '';
       return;
@@ -1884,101 +2063,6 @@
       sc.setAttribute('data-onauth', '__onTelegramWidgetAuth(user)');
     }
     slot.appendChild(sc);
-  }
-
-  async function openOAuthSetupModal(focusProvider = 'yandex') {
-    const providers = await getAuthProvidersInfo();
-    const cfg = getLocalOAuthConfig();
-    const pageAuthUrl = location.origin + (window.__BASE_PATH__ || '') + '/auth';
-    const yandexCb = providers.serverMode
-      ? (providers.yandex && providers.yandex.redirectUri) || (location.origin + '/api/auth/yandex/callback')
-      : pageAuthUrl;
-    const currentDomain = location.hostname || 'ваш-домен.ru';
-
-    openModal({
-      title: 'Подключение Яндекс ID и Telegram',
-      body: `
-        <form id="oauth-real-cfg-form" style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.5">
-          <div class="tg-modal-banner">
-            <span class="auth-provider-ico telegram">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
-            </span>
-            <div>
-              <b>Реальный вход без ИП/ООО (бесплатно за 2 минуты)</b>
-              <div class="small muted">Яндекс ID (<code>oauth.yandex.ru</code>) и Telegram (<code>oauth.telegram.org</code>) бесплатно выдают ключи любому владельцу сайта и работают в т.ч. на GitHub Pages.</div>
-            </div>
-          </div>
-
-          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <b>1. Яндекс ID (oauth.yandex.ru · OAuth 2.0)</b>
-              <span class="pill ${(providers.yandex && providers.yandex.configured) || cfg.yandexClientId ? 'green' : ''}">
-                ${(providers.yandex && providers.yandex.configured) ? 'Сервер подключён' : cfg.yandexClientId ? 'Client ID задан' : 'Нужен Client ID'}
-              </span>
-            </div>
-            <div class="small muted">Откройте <code>oauth.yandex.ru/client/new</code> → «Веб-сервисы» → доступы <code>login:info</code>, <code>login:default_phone</code>. Укажите Callback URI:</div>
-            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(yandexCb)}</code>
-            <div class="field">
-              <label for="cfg-ya-cid">YANDEX_CLIENT_ID</label>
-              <input class="input" id="cfg-ya-cid" name="yandexClientId" placeholder="Например: a1b2c3d4e5f6478990a1b2c3d4e5f678" value="${UI.esc(cfg.yandexClientId || '')}"/>
-            </div>
-          </div>
-
-          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <b>2. Telegram (oauth.telegram.org · @BotFather)</b>
-              <span class="pill ${(providers.telegram && providers.telegram.configured) || cfg.telegramBotId ? 'green' : ''}">
-                ${(providers.telegram && providers.telegram.configured) ? 'Сервер подключён' : cfg.telegramBotId ? 'Bot ID задан' : 'Нужен Bot ID'}
-              </span>
-            </div>
-            <div class="small muted">В Telegram откройте <code>@BotFather</code> → <code>/newbot</code>, затем отправьте <code>/setdomain</code> и укажите домен:</div>
-            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(currentDomain)}</code>
-            <div class="row">
-              <div class="field">
-                <label for="cfg-tg-id">Числовой ID бота (цифры до «:» в токене)</label>
-                <input class="input" id="cfg-tg-id" name="telegramBotId" inputmode="numeric" placeholder="Например: 7123456789" value="${UI.esc(cfg.telegramBotId || '')}"/>
-              </div>
-              <div class="field">
-                <label for="cfg-tg-user">Username бота (опционально)</label>
-                <input class="input" id="cfg-tg-user" name="telegramBotUsername" placeholder="CoffeeITAuthBot" value="${UI.esc(cfg.telegramBotUsername || '')}"/>
-              </div>
-            </div>
-          </div>
-
-          <div class="small muted" style="font-size:12px">
-            На своём хостинге достаточно прописать <code>YANDEX_CLIENT_ID</code>, <code>YANDEX_CLIENT_SECRET</code>, <code>TG_BOT_TOKEN</code> и <code>TG_BOT_USERNAME</code> в файл <code>.env</code> (образец в <code>.env.example</code>).
-          </div>
-
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="submit" class="btn btn-primary" style="flex:1">Сохранить и продолжить вход</button>
-          </div>
-        </form>`,
-      onMount: (root, close) => {
-        const focusInp = root.querySelector(focusProvider === 'telegram' ? '#cfg-tg-id' : '#cfg-ya-cid');
-        if (focusInp) setTimeout(() => focusInp.focus(), 60);
-        const form = root.querySelector('#oauth-real-cfg-form');
-        form.onsubmit = (e) => {
-          e.preventDefault();
-          const fd = new FormData(form);
-          const rawBotId = String(fd.get('telegramBotId') || '').trim();
-          const nextCfg = {
-            yandexClientId: String(fd.get('yandexClientId') || '').trim(),
-            telegramBotId: extractTelegramBotId(rawBotId),
-            telegramBotUsername: String(fd.get('telegramBotUsername') || '').replace(/^@/, '').trim(),
-            backendUrl: cfg.backendUrl || '',
-          };
-          saveLocalOAuthConfig(nextCfg);
-          close();
-          toast('Параметры Яндекс ID и Telegram сохранены');
-          if (location.pathname.endsWith('/auth')) mountTelegramWidgetIfConfigured();
-          if (focusProvider === 'telegram' && nextCfg.telegramBotId) {
-            startRealTelegramAuth();
-          } else if (focusProvider === 'yandex' && nextCfg.yandexClientId) {
-            startRealYandexOAuth();
-          }
-        };
-      },
-    });
   }
 
   async function handleOAuthReturn() {
@@ -2032,7 +2116,7 @@
       }
     }
 
-    // 3. Обработка возврата с серверного OAuth редиректа (?auth_ok=yandex|telegram, ?oauth_setup=...)
+    // 3. Обработка возврата с серверного OAuth редиректа (?auth_ok=yandex|telegram)
     const sp = new URLSearchParams(location.search);
     if (sp.get('auth_ok')) {
       const prov = sp.get('auth_ok') === 'telegram' ? 'Telegram' : 'Яндекс ID';
@@ -2041,12 +2125,6 @@
       history.replaceState({}, '', clean);
       setTimeout(() => toast(`Вход через ${prov} успешно выполнен!`), 150);
     }
-    if (sp.get('oauth_setup')) {
-      const p = sp.get('oauth_setup') === 'telegram' ? 'telegram' : 'yandex';
-      sp.delete('oauth_setup');
-      history.replaceState({}, '', location.pathname + (sp.toString() ? '?' + sp.toString() : ''));
-      setTimeout(() => openOAuthSetupModal(p), 180);
-    }
     return false;
   }
 
@@ -2054,7 +2132,6 @@
   function renderAuth() {
     app.innerHTML = Views.auth({ meta: state.meta });
 
-    // Показ ошибки OAuth из URL (?auth_error=...)
     const sp = new URLSearchParams(location.search);
     const errMsg = sp.get('auth_error');
     const errBanner = $('#auth-error-banner');
@@ -2063,7 +2140,6 @@
       errBanner.hidden = false;
     }
 
-    // Живая маска российского номера +7 (999) 000-00-00
     $$('.auth-phone-mask').forEach((inp) => {
       inp.addEventListener('input', () => {
         const formatted = formatRuPhoneMask(inp.value);
@@ -2071,7 +2147,6 @@
       });
     });
 
-    // Вкладки Вход / Регистрация
     const loginForm = $('#login-form');
     const regForm = $('#register-form');
     $$('[data-auth-tab]').forEach((tab) => {
@@ -2083,7 +2158,6 @@
       };
     });
 
-    // 1. Кнопки реального OAuth (Яндекс ID и Telegram)
     $$('[data-oauth]').forEach((btn) => {
       btn.onclick = () => {
         if (btn.dataset.oauth === 'telegram') startRealTelegramAuth();
@@ -2091,33 +2165,8 @@
       };
     });
 
-    // 2. Официальный виджет Telegram Login (если задан username бота)
     mountTelegramWidgetIfConfigured();
 
-    // 3. Окно настройки Яндекс ID / Telegram
-    $$('[data-open-oauth-setup]').forEach((btn) => {
-      btn.onclick = () => openOAuthSetupModal('yandex');
-    });
-
-    // 4. Кнопка входа через Telegram внутри вкладки Регистрация
-    const regTgBtn = $('#btn-reg-telegram');
-    if (regTgBtn) {
-      regTgBtn.onclick = () => startRealTelegramAuth();
-    }
-
-    // 5. Подстановка демо-аккаунта в 1 клик для проверки функционала доски
-    const demoBtn = $('#fill-demo-login');
-    if (demoBtn) {
-      demoBtn.onclick = () => {
-        const lp = $('#login-phone');
-        const pw = $('#login-password');
-        if (lp) lp.value = formatRuPhoneMask(demoBtn.dataset.demoPhone || '+79990000001');
-        if (pw) pw.value = demoBtn.dataset.demoPass || 'demo1234';
-        toast('Тестовые данные подставлены — нажмите «Войти»');
-      };
-    }
-
-    // 6. Стандартный вход по номеру и паролю
     if (loginForm) {
       loginForm.onsubmit = async (e) => {
         e.preventDefault();
@@ -2125,13 +2174,18 @@
         try {
           await API.post('/api/auth/login', { phone: fd.get('phone'), password: fd.get('password') });
           await loadMe(true);
-          toast('Добро пожаловать в CoffeeIT!');
-          navigate('/');
+          if (state.me && state.me.isAdmin) {
+            state.cabinetTab = 'admin';
+            toast('Вход выполнен в кабинет администратора');
+            navigate('/me?tab=admin');
+          } else {
+            toast('Добро пожаловать в CoffeeIT!');
+            navigate('/');
+          }
         } catch (err) { toast(err.message, 'err'); }
       };
     }
 
-    // 7. Стандартная регистрация с паролем
     if (regForm) {
       regForm.onsubmit = async (e) => {
         e.preventDefault();

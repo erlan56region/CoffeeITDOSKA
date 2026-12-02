@@ -1880,11 +1880,69 @@ html[data-design="mono"] .tg-modal-banner{
   .btn-auth-provider{width:100%;justify-content:center}
   .auth-mode-tab{height:42px;font-size:13.5px}
   #login-form .btn,
-  #register-form .btn{
+  #register-form .btn,
+  #client-oauth-demo-form .btn{
     white-space:normal;height:auto;min-height:46px;
     padding-top:10px;padding-bottom:10px;line-height:1.25;text-align:center;
   }
 }
+
+/* ---------------- Админ-панель (v0.7) ---------------- */
+.admin-stats-grid{
+  display:grid;
+  grid-template-columns:repeat(4, minmax(0, 1fr));
+  gap:12px;
+}
+.admin-stat-card{
+  padding:14px 16px;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.admin-stat-num{
+  font-size:26px;
+  font-weight:800;
+  line-height:1.15;
+  letter-spacing:-0.02em;
+}
+.admin-regs-list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.admin-reg-item{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 14px;
+  border-radius:12px;
+  background:var(--bg2);
+  border:1px solid var(--border);
+}
+@media (max-width:760px){
+  .admin-stats-grid{grid-template-columns:repeat(2, minmax(0, 1fr))}
+}
+@media (max-width:640px){
+  .admin-reg-item{flex-direction:column;align-items:flex-start;gap:6px;padding:11px 12px}
+  .admin-stat-card{padding:12px}
+  .admin-stat-num{font-size:22px}
+  #admin-oauth-form .btn{
+    width:100%;
+    white-space:normal;
+    height:auto;
+    min-height:44px;
+    padding-top:9px;
+    padding-bottom:9px;
+    line-height:1.25;
+    text-align:center;
+    justify-content:center;
+  }
+}
+@media (max-width:360px){
+  .admin-stats-grid{grid-template-columns:1fr}
+}
+
 
 
 
@@ -2020,7 +2078,7 @@ html[data-design="mono"] .tg-modal-banner{
     </div>
   </div>
   <div class="container footer-version-row">
-    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 0.6 · в разработке</span>
+    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 0.7 · в разработке</span>
   </div>
 </footer>
 
@@ -2060,7 +2118,7 @@ html[data-design="mono"] .tg-modal-banner{
 
 
 <script>
-window.__KOPEIKINO_DEMO__ = {"users": [{"id": "u_1", "name": "Анна", "phone": "+79990000001", "city": "Москва", "password": null, "avatar": null, "about": "Продаю вещи из дома, всё в хорошем состоянии. Отвечаю быстро, отправляю по РФ через СДЭК и Яндекс Доставку.", "ratingSum": 48, "ratingCount": 10, "createdAt": -142200000, "verified": true, "isPro": false, "sellerType": "private", "inn": "", "innVerified": false, "shopName": "", "shopHours": ""}, {"id": "u_2", "name": "Игорь", "phone": "+79990000002", "city": "Москва", "password": null, "avatar": null, "about": "Официальный самозанятый (НПД, чек 54-ФЗ). Проверенная электроника и перевозки по Москве и МО.", "ratingSum": 49, "ratingCount": 10, "createdAt": -142200000, "verified": true, "isPro": false, "sellerType": "self_employed", "inn": "500100732259", "innVerified": true, "shopName": "", "shopHours": ""}, {"id": "u_3", "name": "Мария", "phone": "+79990000003", "city": "Санкт-Петербург", "password": null, "avatar": null, "about": "Мебель и декор с бережной упаковкой. Помогу с погрузкой и отправкой по России.", "ratingSum": 19, "ratingCount": 4, "createdAt": -142200000, "verified": true, "isPro": false, "sellerType": "private", "inn": "", "innVerified": false, "shopName": "", "shopHours": ""}, {"id": "u_4", "name": "Павел", "phone": "+79990000004", "city": "Казань", "password": null, "avatar": null, "about": "Автомобили с историей и музыкальные инструменты. Честный осмотр перед покупкой.", "ratingSum": 15, "ratingCount": 3, "createdAt": -142200000, "verified": true, "isPro": false, "sellerType": "private", "inn": "", "innVerified": false, "shopName": "", "shopHours": ""}], "ads": [{"id": "a_1", "ownerId": "u_1", "title": "iPhone 13, 128 ГБ, белый", "description": "Телефон в идеальном состоянии, аккумулятор 89%. В комплекте коробка и кабель. Не вскрывался, следов использования почти нет.\n\nВозможен обмен на iPhone 14 с моей доплатой.", "price": 42000, "category": "Электроника", "subcategory": "Телефоны и смартфоны", "condition": "Хорошее", "city": "Москва", "metro": "м. Тверская", "photos": ["seed/iphone.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 148, "createdAt": -5400000, "updatedAt": -5400000}, {"id": "a_2", "ownerId": "u_1", "title": "Диван-кровать серый, 200×90 см", "description": "Раскладной диван-кровать, механизм «еврокнижка». Спальное место 200×90. Ткань не потёрта, есть небольшие следы на подлокотнике.\n\nСамовывоз или помогу организовать перевозку — есть знакомый водитель.", "price": 9000, "category": "Для дома и дачи", "subcategory": "Мебель и интерьер", "condition": "Хорошее", "city": "Москва", "metro": "м. Бабушкинская", "photos": ["seed/sofa.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 96, "createdAt": -23400000, "updatedAt": -23400000}, {"id": "a_3", "ownerId": "u_2", "title": "Велосипед городской 28\", 21 скорость", "description": "Откатано один сезон, всё обслужено: новые колодки, смазка цепи. Рама 19\", рост 175–185 см. В подарок замок и насос.", "price": 15500, "category": "Хобби и отдых", "subcategory": "Велосипеды и самокаты", "condition": "Отличное", "city": "Москва", "metro": "м. Кузьминки", "photos": ["seed/bike.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 210, "createdAt": -37800000, "updatedAt": -37800000}, {"id": "a_4", "ownerId": "u_4", "title": "Sedan 2014, 1.6 АКПП, 112 000 км", "description": "Один владелец, ПТС оригинал, сервисная книжка. Обслуживание по регламенту, недавно заменены масло и тормозные колодки. Показ в любое время по договорённости.", "price": 715000, "category": "Транспорт", "subcategory": "Автомобили с пробегом", "condition": "Хорошее", "city": "Казань", "metro": "", "photos": ["seed/car.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 1340, "createdAt": -91800000, "updatedAt": -91800000}, {"id": "a_5", "ownerId": "u_2", "title": "PlayStation 5 + геймпад DualSense", "description": "Консоль из первых партий, не перегревалась. В комплекте один геймпад, все провода, коробка. Могу продемонстрировать при встрече, подключим к телевизору.", "price": 38000, "category": "Электроника", "subcategory": "Игровые приставки и игры", "condition": "Отличное", "city": "Москва", "metro": "м. Аэропорт", "photos": ["seed/ps5.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 322, "createdAt": -9000000, "updatedAt": -9000000}, {"id": "a_6", "ownerId": "u_1", "title": "Зимний пуховик, размер M", "description": "Олива, тёплый, носился один сезон. Все молнии рабочие, капюшон снимается. Отправлю доставкой по РФ.", "price": 3500, "category": "Личные вещи", "subcategory": "Женская одежда, обувь и сумки", "condition": "Отличное", "city": "Москва", "metro": "м. Тверская", "photos": ["seed/jacket.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": false}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 64, "createdAt": -70200000, "updatedAt": -70200000}, {"id": "a_7", "ownerId": "u_3", "title": "Кресло кожаное винтажное", "description": "Настоящая кожа, каркас дуб. Есть естественная патина на подлокотниках. Тяжёлое, потребуется перевозка — помогу с погрузкой.", "price": 12000, "category": "Для дома и дачи", "subcategory": "Мебель и интерьер", "condition": "Хорошее", "city": "Санкт-Петербург", "metro": "м. Петроградская", "photos": ["seed/armchair.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 158, "createdAt": -106200000, "updatedAt": -106200000}, {"id": "a_8", "ownerId": "u_2", "title": "Шуруповёрт аккумуляторный, 2 АКБ", "description": "Рабочий инструмент, два аккумулятора и зарядка в кейсе. Использовался на ремонте квартиры. Патрон без люфта.", "price": 4800, "category": "Для дома и дачи", "subcategory": "Инструменты (электро- и ручные)", "condition": "Хорошее", "city": "Москва", "metro": "м. Щукинская", "photos": ["seed/drill.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 73, "createdAt": -156600000, "updatedAt": -156600000}, {"id": "a_9", "ownerId": "u_3", "title": "Коляска прогулочная, 3 положения", "description": "Лёгкая, складывается одной рукой, входит в багажник. Колёса целые, ткань постирана. Есть дождевик.", "price": 6800, "category": "Детские товары", "subcategory": "Коляски и автокресла", "condition": "Хорошее", "city": "Санкт-Петербург", "metro": "м. Чкаловская", "photos": ["seed/stroller.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 89, "createdAt": -185400000, "updatedAt": -185400000}, {"id": "a_10", "ownerId": "u_4", "title": "Гитара акустическая, полный размер", "description": "Звук ровный, гриф прямой, струны новые. Отдаю с чехлом и каподастром. Можно послушать при встрече.", "price": 8900, "category": "Хобби и отдых", "subcategory": "Музыкальные инструменты", "condition": "Хорошее", "city": "Казань", "metro": "", "photos": ["seed/guitar.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 121, "createdAt": -250200000, "updatedAt": -250200000}, {"id": "a_11", "ownerId": "u_3", "title": "Сдам студию на длительный срок", "description": "Светлая студия 26 м², вся мебель и техника. Интернет и вода включены. Только долгосрочная аренда, без животных.\n\nПоказ по договорённости, можно онлайн-показ по видео.", "price": 32000, "category": "Недвижимость", "subcategory": "Квартиры — снять длительно", "condition": "Хорошее", "city": "Санкт-Петербург", "metro": "м. Пионерская", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 410, "createdAt": -48600000, "updatedAt": -48600000}, {"id": "a_12", "ownerId": "u_2", "title": "Перевезу мебель и технику по городу", "description": "Газель, 2 грузчика, работаю по городу и области. Цена указана за первый час. Аккуратно, есть стяжки и одеяла. Оплата после разгрузки.", "price": 1500, "category": "Услуги", "subcategory": "Грузоперевозки и грузчики", "condition": "Новое", "city": "Москва", "metro": "", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": false, "deliveryServices": [], "promoTier": "", "status": "active", "views": 231, "createdAt": -16200000, "updatedAt": -16200000}, {"id": "a_13", "ownerId": "u_2", "title": "Электрик и сантехник на дом — выезд за 1 час", "description": "Замена розеток, автоматов, смесителей, подключение стиральных и посудомоечных машин. Свой профессиональный инструмент, чек самозанятого и гарантия 1 год.", "price": 1200, "category": "Услуги", "subcategory": "Сантехника, электрика, мастер на час", "condition": "Новое", "city": "Москва", "metro": "м. Сокол", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": false, "deliveryServices": [], "promoTier": "", "status": "active", "views": 175, "createdAt": -19800000, "updatedAt": -19800000}, {"id": "a_14", "ownerId": "u_4", "title": "Комплект зимних шин R16 205/55 на литых дисках", "description": "Ровные литые диски 5×114.3, резина без грыж и порезов, остаток протектора ~85%. Отправлю ТК по России.", "price": 24000, "category": "Запчасти и автотовары", "subcategory": "Шины, диски и колёса", "condition": "Отличное", "city": "Казань", "metro": "", "photos": [], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 192, "createdAt": -55800000, "updatedAt": -55800000}, {"id": "a_15", "ownerId": "u_3", "title": "Кофемолка и витрина для кофейни / пекарни", "description": "Профессиональная кофемолка прямого помола + настольная охлаждаемая витрина. Работали 5 месяцев, обслужены, документы в наличии.", "price": 46000, "category": "Бизнес и оборудование", "subcategory": "Оборудование для кафе и пекарен", "condition": "Отличное", "city": "Санкт-Петербург", "metro": "м. Московская", "photos": [], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 118, "createdAt": -77400000, "updatedAt": -77400000}, {"id": "a_16", "ownerId": "u_1", "title": "Подборка книг по дизайну и комнатное растение", "description": "Отдам бесплатно в добрые руки 6 книг в твёрдом переплёте и неприхотливый фикус в керамическом кашпо в связи с переездом. Самовывоз у метро.", "price": 0, "category": "Отдам даром", "subcategory": "Книги, растения и разное даром", "condition": "Хорошее", "city": "Москва", "metro": "м. Тверская", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 284, "createdAt": -30600000, "updatedAt": -30600000}], "chats": [{"id": "c_1", "adId": "a_1", "buyerId": "u_4", "sellerId": "u_1", "createdAt": -3600000, "updatedAt": 0}], "messages": [{"id": "m_1", "chatId": "c_1", "fromId": "u_4", "text": "Здравствуйте! Телефон ещё актуален?", "kind": "text", "createdAt": -3600000, "readBy": []}, {"id": "m_2", "chatId": "c_1", "fromId": "u_1", "text": "Да, актуален. Могу показать сегодня вечером или завтра днём.", "kind": "text", "createdAt": -3300000, "readBy": []}, {"id": "m_3", "chatId": "c_1", "fromId": "u_4", "text": "Давайте завтра в 18:00, у метро удобно?", "kind": "text", "createdAt": -2400000, "readBy": []}, {"id": "m_4", "chatId": "c_1", "fromId": "u_1", "text": "Удобно на Тверской, у выхода №3. Скинул карточку встречи.", "kind": "text", "createdAt": -1800000, "readBy": []}, {"id": "m_5", "chatId": "c_1", "fromId": "u_1", "text": "Встреча: м. Тверская, выход №3", "kind": "deal", "dealId": "d_1", "createdAt": -360000, "readBy": []}], "favorites": [{"userId": "u_4", "adId": "a_1", "createdAt": -9000000}], "deals": [{"id": "d_1", "adId": "a_1", "chatId": "c_1", "fromId": "u_1", "toId": "u_4", "type": "meet", "place": "м. Тверская, выход №3", "when": 73800000, "price": 41000, "comment": "Проверим телефон, если всё ок — рассчитаемся на месте.", "status": "proposed", "createdAt": -360000, "updatedAt": -360000}], "reviews": []};
+window.__KOPEIKINO_DEMO__ = {"users": [{"id": "u_1", "name": "Администратор", "phone": "+79990000000", "city": "Москва", "password": null, "avatar": null, "about": "Администратор площадки CoffeeIT", "ratingSum": 0, "ratingCount": 0, "createdAt": -214200000, "verified": true, "isAdmin": true, "isSeed": true, "isRealRegistration": false, "authProvider": "phone", "isPro": false, "sellerType": "private", "inn": "", "innVerified": false, "shopName": "", "shopHours": ""}, {"id": "u_2", "name": "Анна", "phone": "+79990000001", "city": "Москва", "password": null, "avatar": null, "about": "Продаю вещи из дома, всё в хорошем состоянии. Отвечаю быстро, отправляю по РФ через СДЭК и Яндекс Доставку.", "ratingSum": 48, "ratingCount": 10, "createdAt": -142200000, "verified": true, "isAdmin": false, "isSeed": true, "isRealRegistration": false, "authProvider": "phone", "isPro": false, "sellerType": "private", "inn": "", "innVerified": false, "shopName": "", "shopHours": ""}, {"id": "u_3", "name": "Игорь", "phone": "+79990000002", "city": "Москва", "password": null, "avatar": null, "about": "Официальный самозанятый (НПД, чек 54-ФЗ). Проверенная электроника и перевозки по Москве и МО.", "ratingSum": 49, "ratingCount": 10, "createdAt": -142200000, "verified": true, "isAdmin": false, "isSeed": true, "isRealRegistration": false, "authProvider": "phone", "isPro": false, "sellerType": "self_employed", "inn": "500100732259", "innVerified": true, "shopName": "", "shopHours": ""}, {"id": "u_4", "name": "Мария", "phone": "+79990000003", "city": "Санкт-Петербург", "password": null, "avatar": null, "about": "Мебель и декор с бережной упаковкой. Помогу с погрузкой и отправкой по России.", "ratingSum": 19, "ratingCount": 4, "createdAt": -142200000, "verified": true, "isAdmin": false, "isSeed": true, "isRealRegistration": false, "authProvider": "phone", "isPro": false, "sellerType": "private", "inn": "", "innVerified": false, "shopName": "", "shopHours": ""}, {"id": "u_5", "name": "Павел", "phone": "+79990000004", "city": "Казань", "password": null, "avatar": null, "about": "Автомобили с историей и музыкальные инструменты. Честный осмотр перед покупкой.", "ratingSum": 15, "ratingCount": 3, "createdAt": -142200000, "verified": true, "isAdmin": false, "isSeed": true, "isRealRegistration": false, "authProvider": "phone", "isPro": false, "sellerType": "private", "inn": "", "innVerified": false, "shopName": "", "shopHours": ""}], "ads": [{"id": "a_1", "ownerId": "u_2", "title": "iPhone 13, 128 ГБ, белый", "description": "Телефон в идеальном состоянии, аккумулятор 89%. В комплекте коробка и кабель. Не вскрывался, следов использования почти нет.\n\nВозможен обмен на iPhone 14 с моей доплатой.", "price": 42000, "category": "Электроника", "subcategory": "Телефоны и смартфоны", "condition": "Хорошее", "city": "Москва", "metro": "м. Тверская", "photos": ["seed/iphone.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 148, "createdAt": -5400000, "updatedAt": -5400000}, {"id": "a_2", "ownerId": "u_2", "title": "Диван-кровать серый, 200×90 см", "description": "Раскладной диван-кровать, механизм «еврокнижка». Спальное место 200×90. Ткань не потёрта, есть небольшие следы на подлокотнике.\n\nСамовывоз или помогу организовать перевозку — есть знакомый водитель.", "price": 9000, "category": "Для дома и дачи", "subcategory": "Мебель и интерьер", "condition": "Хорошее", "city": "Москва", "metro": "м. Бабушкинская", "photos": ["seed/sofa.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 96, "createdAt": -23400000, "updatedAt": -23400000}, {"id": "a_3", "ownerId": "u_3", "title": "Велосипед городской 28\", 21 скорость", "description": "Откатано один сезон, всё обслужено: новые колодки, смазка цепи. Рама 19\", рост 175–185 см. В подарок замок и насос.", "price": 15500, "category": "Хобби и отдых", "subcategory": "Велосипеды и самокаты", "condition": "Отличное", "city": "Москва", "metro": "м. Кузьминки", "photos": ["seed/bike.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 210, "createdAt": -37800000, "updatedAt": -37800000}, {"id": "a_4", "ownerId": "u_5", "title": "Sedan 2014, 1.6 АКПП, 112 000 км", "description": "Один владелец, ПТС оригинал, сервисная книжка. Обслуживание по регламенту, недавно заменены масло и тормозные колодки. Показ в любое время по договорённости.", "price": 715000, "category": "Транспорт", "subcategory": "Автомобили с пробегом", "condition": "Хорошее", "city": "Казань", "metro": "", "photos": ["seed/car.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 1340, "createdAt": -91800000, "updatedAt": -91800000}, {"id": "a_5", "ownerId": "u_3", "title": "PlayStation 5 + геймпад DualSense", "description": "Консоль из первых партий, не перегревалась. В комплекте один геймпад, все провода, коробка. Могу продемонстрировать при встрече, подключим к телевизору.", "price": 38000, "category": "Электроника", "subcategory": "Игровые приставки и игры", "condition": "Отличное", "city": "Москва", "metro": "м. Аэропорт", "photos": ["seed/ps5.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 322, "createdAt": -9000000, "updatedAt": -9000000}, {"id": "a_6", "ownerId": "u_2", "title": "Зимний пуховик, размер M", "description": "Олива, тёплый, носился один сезон. Все молнии рабочие, капюшон снимается. Отправлю доставкой по РФ.", "price": 3500, "category": "Личные вещи", "subcategory": "Женская одежда, обувь и сумки", "condition": "Отличное", "city": "Москва", "metro": "м. Тверская", "photos": ["seed/jacket.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": false}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 64, "createdAt": -70200000, "updatedAt": -70200000}, {"id": "a_7", "ownerId": "u_4", "title": "Кресло кожаное винтажное", "description": "Настоящая кожа, каркас дуб. Есть естественная патина на подлокотниках. Тяжёлое, потребуется перевозка — помогу с погрузкой.", "price": 12000, "category": "Для дома и дачи", "subcategory": "Мебель и интерьер", "condition": "Хорошее", "city": "Санкт-Петербург", "metro": "м. Петроградская", "photos": ["seed/armchair.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 158, "createdAt": -106200000, "updatedAt": -106200000}, {"id": "a_8", "ownerId": "u_3", "title": "Шуруповёрт аккумуляторный, 2 АКБ", "description": "Рабочий инструмент, два аккумулятора и зарядка в кейсе. Использовался на ремонте квартиры. Патрон без люфта.", "price": 4800, "category": "Для дома и дачи", "subcategory": "Инструменты (электро- и ручные)", "condition": "Хорошее", "city": "Москва", "metro": "м. Щукинская", "photos": ["seed/drill.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 73, "createdAt": -156600000, "updatedAt": -156600000}, {"id": "a_9", "ownerId": "u_4", "title": "Коляска прогулочная, 3 положения", "description": "Лёгкая, складывается одной рукой, входит в багажник. Колёса целые, ткань постирана. Есть дождевик.", "price": 6800, "category": "Детские товары", "subcategory": "Коляски и автокресла", "condition": "Хорошее", "city": "Санкт-Петербург", "metro": "м. Чкаловская", "photos": ["seed/stroller.jpg"], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 89, "createdAt": -185400000, "updatedAt": -185400000}, {"id": "a_10", "ownerId": "u_5", "title": "Гитара акустическая, полный размер", "description": "Звук ровный, гриф прямой, струны новые. Отдаю с чехлом и каподастром. Можно послушать при встрече.", "price": 8900, "category": "Хобби и отдых", "subcategory": "Музыкальные инструменты", "condition": "Хорошее", "city": "Казань", "metro": "", "photos": ["seed/guitar.jpg"], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 121, "createdAt": -250200000, "updatedAt": -250200000}, {"id": "a_11", "ownerId": "u_4", "title": "Сдам студию на длительный срок", "description": "Светлая студия 26 м², вся мебель и техника. Интернет и вода включены. Только долгосрочная аренда, без животных.\n\nПоказ по договорённости, можно онлайн-показ по видео.", "price": 32000, "category": "Недвижимость", "subcategory": "Квартиры — снять длительно", "condition": "Хорошее", "city": "Санкт-Петербург", "metro": "м. Пионерская", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 410, "createdAt": -48600000, "updatedAt": -48600000}, {"id": "a_12", "ownerId": "u_3", "title": "Перевезу мебель и технику по городу", "description": "Газель, 2 грузчика, работаю по городу и области. Цена указана за первый час. Аккуратно, есть стяжки и одеяла. Оплата после разгрузки.", "price": 1500, "category": "Услуги", "subcategory": "Грузоперевозки и грузчики", "condition": "Новое", "city": "Москва", "metro": "", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": true}, "safeDeal": false, "allowOffer": false, "deliveryServices": [], "promoTier": "", "status": "active", "views": 231, "createdAt": -16200000, "updatedAt": -16200000}, {"id": "a_13", "ownerId": "u_3", "title": "Электрик и сантехник на дом — выезд за 1 час", "description": "Замена розеток, автоматов, смесителей, подключение стиральных и посудомоечных машин. Свой профессиональный инструмент, чек самозанятого и гарантия 1 год.", "price": 1200, "category": "Услуги", "subcategory": "Сантехника, электрика, мастер на час", "condition": "Новое", "city": "Москва", "metro": "м. Сокол", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": false, "deliveryServices": [], "promoTier": "", "status": "active", "views": 175, "createdAt": -19800000, "updatedAt": -19800000}, {"id": "a_14", "ownerId": "u_5", "title": "Комплект зимних шин R16 205/55 на литых дисках", "description": "Ровные литые диски 5×114.3, резина без грыж и порезов, остаток протектора ~85%. Отправлю ТК по России.", "price": 24000, "category": "Запчасти и автотовары", "subcategory": "Шины, диски и колёса", "condition": "Отличное", "city": "Казань", "metro": "", "photos": [], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 192, "createdAt": -55800000, "updatedAt": -55800000}, {"id": "a_15", "ownerId": "u_4", "title": "Кофемолка и витрина для кофейни / пекарни", "description": "Профессиональная кофемолка прямого помола + настольная охлаждаемая витрина. Работали 5 месяцев, обслужены, документы в наличии.", "price": 46000, "category": "Бизнес и оборудование", "subcategory": "Оборудование для кафе и пекарен", "condition": "Отличное", "city": "Санкт-Петербург", "metro": "м. Московская", "photos": [], "deals": {"meeting": true, "delivery": true, "transfer": true}, "safeDeal": true, "allowOffer": true, "deliveryServices": ["cdek", "yandex", "pochta", "fivepost"], "promoTier": "", "status": "active", "views": 118, "createdAt": -77400000, "updatedAt": -77400000}, {"id": "a_16", "ownerId": "u_2", "title": "Подборка книг по дизайну и комнатное растение", "description": "Отдам бесплатно в добрые руки 6 книг в твёрдом переплёте и неприхотливый фикус в керамическом кашпо в связи с переездом. Самовывоз у метро.", "price": 0, "category": "Отдам даром", "subcategory": "Книги, растения и разное даром", "condition": "Хорошее", "city": "Москва", "metro": "м. Тверская", "photos": [], "deals": {"meeting": true, "delivery": false, "transfer": false}, "safeDeal": false, "allowOffer": true, "deliveryServices": [], "promoTier": "", "status": "active", "views": 284, "createdAt": -30600000, "updatedAt": -30600000}], "chats": [{"id": "c_1", "adId": "a_1", "buyerId": "u_5", "sellerId": "u_2", "createdAt": -3600000, "updatedAt": 0}], "messages": [{"id": "m_1", "chatId": "c_1", "fromId": "u_5", "text": "Здравствуйте! Телефон ещё актуален?", "kind": "text", "createdAt": -3600000, "readBy": []}, {"id": "m_2", "chatId": "c_1", "fromId": "u_2", "text": "Да, актуален. Могу показать сегодня вечером или завтра днём.", "kind": "text", "createdAt": -3300000, "readBy": []}, {"id": "m_3", "chatId": "c_1", "fromId": "u_5", "text": "Давайте завтра в 18:00, у метро удобно?", "kind": "text", "createdAt": -2400000, "readBy": []}, {"id": "m_4", "chatId": "c_1", "fromId": "u_2", "text": "Удобно на Тверской, у выхода №3. Скинул карточку встречи.", "kind": "text", "createdAt": -1800000, "readBy": []}, {"id": "m_5", "chatId": "c_1", "fromId": "u_2", "text": "Встреча: м. Тверская, выход №3", "kind": "deal", "dealId": "d_1", "createdAt": -360000, "readBy": []}], "favorites": [{"userId": "u_5", "adId": "a_1", "createdAt": -9000000}], "deals": [{"id": "d_1", "adId": "a_1", "chatId": "c_1", "fromId": "u_2", "toId": "u_5", "type": "meet", "place": "м. Тверская, выход №3", "when": 73800000, "price": 41000, "comment": "Проверим телефон, если всё ок — рассчитаемся на месте.", "status": "proposed", "createdAt": -360000, "updatedAt": -360000}], "reviews": []};
 window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в демо — смещения от момента загрузки
 </script>
 <script>
@@ -2102,12 +2160,49 @@ function hydrateDemo(seed) {
   return seed;
 }
 
+function ensureAdminInStore(d) {
+  if (!d || !Array.isArray(d.users)) return d;
+  d.meta = d.meta || {};
+  const seedPhones = { '+79990000000': 1, '+79990000001': 1, '+79990000002': 1, '+79990000003': 1, '+79990000004': 1 };
+  d.users.forEach((u) => {
+    if (seedPhones[u.phone]) {
+      u.isSeed = true;
+      u.isRealRegistration = false;
+    }
+    if (u.phone === '+79990000000') {
+      u.isAdmin = true;
+      if (!u.password || u.password === hashPass('demo1234')) u.password = hashPass('admin1234');
+    } else if (!u.password) {
+      u.password = hashPass('demo1234');
+    }
+  });
+  if (!d.users.some((u) => u.isAdmin)) {
+    d.users.unshift({
+      id: 'u_admin',
+      name: 'Администратор',
+      phone: '+79990000000',
+      city: 'Москва',
+      password: hashPass('admin1234'),
+      avatar: null,
+      about: 'Администратор площадки CoffeeIT',
+      ratingSum: 0,
+      ratingCount: 0,
+      createdAt: Date.now() - 86400000 * 60,
+      verified: true,
+      isAdmin: true,
+      isSeed: true,
+      isRealRegistration: false,
+      authProvider: 'phone',
+    });
+  }
+  return d;
+}
+
 function seedData() {
   const seed = JSON.parse(JSON.stringify(window.__KOPEIKINO_DEMO__ || { version: 1, sessions: {}, users: [], ads: [], chats: [], messages: [], favorites: [], deals: [], reviews: [] }));
   if (window.__KOPEIKINO_DEMO_RELATIVE__) hydrateDemo(seed);
   seed.meta = { seeded: true };
-  seed.users.forEach(u => { if (!u.password) u.password = hashPass('demo1234'); });
-  return seed;
+  return ensureAdminInStore(seed);
 }
 
 // Данные жили в localStorage, но там всего ~5 МБ: несколько фото — и сохранение
@@ -2180,6 +2275,7 @@ function idbPut(value) {
 // Синхронное чтение всегда из памяти; память наполняется при старте (initStore)
 function readData() {
   if (!memData) memData = seedData();
+  else ensureAdminInStore(memData);
   return memData;
 }
 
@@ -2282,13 +2378,116 @@ const repo = {
     if (!phone) { const e = new Error('Телефон в формате +7 999 000-00-00'); e.status = 400; throw e; }
     if (password.length < 6) { const e = new Error('Пароль не короче 6 символов'); e.status = 400; throw e; }
     if (d.users.some(u => u.phone === phone)) { const e = new Error('Такой номер уже зарегистрирован'); e.status = 409; throw e; }
-    const u = { id: this.nextId('u_'), name, phone, password: hashPass(password), city: String(body.city || 'Москва'),
+    const u = { id: this.nextId('u_'), name, phone, password: hashPass(password),
+      city: String(body.city || '').trim() || 'Москва',
       about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-      verified: false, authProvider: 'phone' };
+      verified: false, isSeed: false, isRealRegistration: true, authProvider: 'phone' };
     d.users.push(u);
     writeData(d);
     setSession(u.id);
     return { user: publicUser(u) };
+  },
+
+  demoOAuth(d, body) {
+    const provider = body && body.provider === 'telegram' ? 'telegram' : 'yandex';
+    const name = String((body && body.name) || '').trim();
+    const phone = normalizePhone(body && body.phone);
+    const city = String((body && body.city) || '').trim() || 'Москва';
+    const telegramUsername = String((body && body.telegramUsername) || '').replace(/^@/, '').trim();
+    if (name.length < 2) { const e = new Error('Укажите ваше имя'); e.status = 400; throw e; }
+    if (!phone) { const e = new Error('Укажите номер телефона в формате +7 (999) 000-00-00'); e.status = 400; throw e; }
+    let u = d.users.find(x => x.phone === phone && !x.isAdmin);
+    if (!u) {
+      if (d.users.some(x => x.phone === phone && x.isAdmin)) {
+        const e = new Error('Для аккаунта администратора используйте вход по паролю');
+        e.status = 409;
+        throw e;
+      }
+      u = {
+        id: this.nextId('u_'),
+        name, phone,
+        password: hashPass('oauth_' + phone + '_' + Date.now()),
+        city, about: '', avatar: null,
+        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        verified: true, isSeed: false, isRealRegistration: true,
+        telegramUsername: provider === 'telegram' ? telegramUsername : '',
+        authProvider: provider,
+      };
+      d.users.push(u);
+    } else {
+      if (!u.isSeed) { u.name = name || u.name; if (city) u.city = city; }
+      if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
+      u.verified = true;
+    }
+    writeData(d);
+    setSession(u.id);
+    return { user: publicUser(u) };
+  },
+
+  adminOverview(d) {
+    const sid = getSession();
+    const me = d.users.find(x => x.id === sid);
+    if (!me || !me.isAdmin) { const e = new Error('Доступ разрешён только администратору'); e.status = 403; throw e; }
+    const saved = (d.meta && d.meta.oauthConfig) || {};
+    const base = window.location.origin + (window.__BASE_PATH__ || '');
+    const realUsers = d.users
+      .filter(u => !u.isSeed && !u.isAdmin)
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .map(u => ({
+        id: u.id,
+        name: u.name,
+        phone: u.phone,
+        city: u.city || '—',
+        authProvider: u.authProvider || 'phone',
+        telegramUsername: u.telegramUsername || '',
+        verified: !!u.verified,
+        createdAt: u.createdAt,
+        adsCount: d.ads.filter(ad => ad.ownerId === u.id).length,
+      }));
+    const byProvider = {
+      phone: realUsers.filter(u => u.authProvider === 'phone').length,
+      yandex: realUsers.filter(u => u.authProvider === 'yandex').length,
+      telegram: realUsers.filter(u => u.authProvider === 'telegram').length,
+    };
+    return {
+      stats: {
+        realRegistrations: realUsers.length,
+        totalUsers: d.users.filter(u => !u.isAdmin).length,
+        activeAds: d.ads.filter(x => x.status === 'active').length,
+        totalDeals: d.deals.length,
+        byProvider,
+      },
+      registrations: realUsers,
+      oauth: {
+        liveMode: Boolean(saved.liveMode),
+        yandexClientId: saved.yandexClientId || '',
+        hasYandexSecret: Boolean(saved.yandexClientSecret),
+        yandexRedirectUri: base + '/auth',
+        telegramBotId: saved.telegramBotId || '',
+        telegramBotUsername: saved.telegramBotUsername || '',
+        hasTgToken: Boolean(saved.tgBotToken),
+        telegramRedirectUri: base + '/auth',
+        domain: window.location.hostname || 'github.io',
+      },
+    };
+  },
+
+  adminOAuthConfig(d, body) {
+    const sid = getSession();
+    const me = d.users.find(x => x.id === sid);
+    if (!me || !me.isAdmin) { const e = new Error('Доступ разрешён только администратору'); e.status = 403; throw e; }
+    d.meta = d.meta || {};
+    const prev = d.meta.oauthConfig || {};
+    d.meta.oauthConfig = {
+      liveMode: Boolean(body.liveMode),
+      yandexClientId: body.yandexClientId !== undefined ? String(body.yandexClientId || '').trim() : (prev.yandexClientId || ''),
+      yandexClientSecret: body.yandexClientSecret ? String(body.yandexClientSecret).trim() : (prev.yandexClientSecret || ''),
+      tgBotToken: body.tgBotToken ? String(body.tgBotToken).trim() : (prev.tgBotToken || ''),
+      telegramBotId: body.telegramBotId !== undefined ? String(body.telegramBotId || '').replace(/\D/g, '') : (prev.telegramBotId || ''),
+      telegramBotUsername: body.telegramBotUsername !== undefined ? String(body.telegramBotUsername || '').replace(/^@/, '').trim() : (prev.telegramBotUsername || ''),
+    };
+    writeData(d);
+    return { ok: true };
   },
 
   async yandexTokenLogin(body) {
@@ -2316,7 +2515,7 @@ const repo = {
           ? 'https://avatars.yandex.net/get-yapic/' + info.default_avatar_id + '/islands-200'
           : null,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-        verified: Boolean(normPhone), yandexId, authProvider: 'yandex',
+        verified: Boolean(normPhone), isSeed: false, isRealRegistration: true, yandexId, authProvider: 'yandex',
       };
       d.users.push(u);
     } else {
@@ -2364,7 +2563,7 @@ const repo = {
         about: '',
         avatar: photoUrl,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-        verified: true, telegramId, telegramUsername: username, authProvider: 'telegram',
+        verified: true, isSeed: false, isRealRegistration: true, telegramId, telegramUsername: username, authProvider: 'telegram',
       };
       d.users.push(u);
     } else {
@@ -2678,7 +2877,7 @@ function photoUrl(p) {
 function publicUser(u) {
   if (!u) return null;
   return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, avatar: u.avatar,
-    createdAt: u.createdAt, verified: u.verified,
+    createdAt: u.createdAt, verified: u.verified, isAdmin: !!u.isAdmin,
     authProvider: u.authProvider || 'phone', telegramUsername: u.telegramUsername || '',
     isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,
     shopName: u.shopName || '', shopHours: u.shopHours || '',
@@ -2792,24 +2991,28 @@ window.API = {
         })()));
       }
       if (path === '/api/auth/providers') {
+        const d = readData();
+        const saved = (d.meta && d.meta.oauthConfig) || {};
         const base = window.location.origin + (window.__BASE_PATH__ || '');
         return Promise.resolve({
           serverMode: false,
+          liveMode: Boolean(saved.liveMode),
           yandex: {
-            configured: false,
-            clientId: null,
+            configured: Boolean(saved.yandexClientId),
+            clientId: saved.yandexClientId || null,
             authorizeEndpoint: 'https://oauth.yandex.ru/authorize',
             redirectUri: base + '/auth',
           },
           telegram: {
-            configured: false,
-            botId: null,
-            botUsername: null,
+            configured: Boolean(saved.telegramBotId),
+            botId: saved.telegramBotId || null,
+            botUsername: saved.telegramBotUsername || null,
             authorizeEndpoint: 'https://oauth.telegram.org/auth',
             redirectUri: base + '/auth',
           },
         });
       }
+      if (path === '/api/admin/overview') return Promise.resolve(respondRead(d => repo.adminOverview(d)));
       if (path === '/api/me') return Promise.resolve(respondRead(d => repo.me(d)));
       if (path === '/api/ads') return Promise.resolve(respondRead(d => repo.searchAds(d, params || {})));
       if (path.startsWith('/api/ads/')) return Promise.resolve(respondRead(d => repo.getAd(d, decodeURIComponent(path.slice('/api/ads/'.length)))));
@@ -2830,6 +3033,8 @@ window.API = {
       // отвечаем сразу, иначе на переполненном хранилище нельзя было бы даже войти.
       if (path === '/api/auth/login') return Promise.resolve(repo.login(readData(), b));
       if (path === '/api/auth/register') return Promise.resolve(repo.register(readData(), b));
+      if (path === '/api/auth/demo-oauth') return Promise.resolve(repo.demoOAuth(readData(), b));
+      if (path === '/api/admin/oauth-config') return Promise.resolve(repo.adminOAuthConfig(readData(), b));
       if (path === '/api/auth/yandex/token') return repo.yandexTokenLogin(b);
       if (path === '/api/auth/telegram/verify') return Promise.resolve(repo.telegramVerifyLogin(b));
       if (path === '/api/auth/logout') return Promise.resolve(repo.logout());
@@ -3997,17 +4202,23 @@ if (typeof window.EventSource === 'function') {
     const u = state.me;
     if (!u) return loginRequired('Войдите, чтобы открыть личный кабинет.');
     const canSeePro = !!state.canSeePro;
-    const rawTab = state.cabinetTab || 'profile';
-    const activeTab = (rawTab === 'pro' && !canSeePro) ? 'profile' : rawTab;
+    const isAdmin = !!u.isAdmin;
+    const rawTab = state.cabinetTab || (isAdmin ? 'admin' : 'profile');
+    const activeTab = (rawTab === 'pro' && !canSeePro)
+      ? 'profile'
+      : (rawTab === 'admin' && !isAdmin)
+        ? 'profile'
+        : rawTab;
     const refCode = 'CIT-' + String(u.id || 'USER').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(-5);
     const isPro = !!u.isPro;
+    const adminData = state.adminOverview || null;
 
     return `
     <div class="container">
       <div class="page-head">
         <div>
-          <div class="page-title">Личный кабинет</div>
-          <div class="muted small">${esc(u.name)} · управление профилем и объявлениями</div>
+          <div class="page-title">${isAdmin && activeTab === 'admin' ? 'Кабинет администратора' : 'Личный кабинет'}</div>
+          <div class="muted small">${esc(u.name)}${isAdmin ? ' · права администратора' : ' · управление профилем и объявлениями'}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <a class="btn btn-sm" href="/my" data-link>Мои объявления</a>
@@ -4016,10 +4227,136 @@ if (typeof window.EventSource === 'function') {
       </div>
 
       <div class="cab-tabs" role="tablist" aria-label="Разделы личного кабинета">
+        ${isAdmin ? `<button type="button" class="cab-tab ${activeTab === 'admin' ? 'active' : ''}" data-cab-tab="admin">🛡 Админ-панель</button>` : ''}
         <button type="button" class="cab-tab ${activeTab === 'profile' ? 'active' : ''}" data-cab-tab="profile">Профиль</button>
         <button type="button" class="cab-tab ${activeTab === 'promos' ? 'active' : ''}" data-cab-tab="promos">Продвижение и бонусы</button>
         ${canSeePro ? `<button type="button" class="cab-tab ${activeTab === 'pro' ? 'active' : ''}" data-cab-tab="pro">💼 Бизнес (PRO)</button>` : ''}
-      </div>
+      </div>` + (activeTab === 'admin' && isAdmin ? (() => {
+        const st = (adminData && adminData.stats) || { realRegistrations: 0, totalUsers: 0, activeAds: 0, totalDeals: 0, byProvider: { phone: 0, yandex: 0, telegram: 0 } };
+        const regs = (adminData && adminData.registrations) || [];
+        const oa = (adminData && adminData.oauth) || { liveMode: false, yandexClientId: '', telegramBotId: '', telegramBotUsername: '', yandexRedirectUri: '', domain: '' };
+        const providerBadge = (p, tgUser) => {
+          if (p === 'yandex') return `<span class="pill" style="background:#fc3f1d18;color:#fc3f1d;font-weight:700">Яндекс ID</span>`;
+          if (p === 'telegram') return `<span class="pill" style="background:#2aabee1f;color:#229ED9;font-weight:700">Telegram${tgUser ? ' @' + esc(tgUser) : ''}</span>`;
+          return `<span class="pill">По номеру</span>`;
+        };
+        return `
+      <div class="cab-pane admin-pane" style="display:flex;flex-direction:column;gap:18px;max-width:940px">
+        <div class="admin-stats-grid">
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Реальных регистраций</div>
+            <div class="admin-stat-num">${st.realRegistrations}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Через Яндекс ID</div>
+            <div class="admin-stat-num">${st.byProvider.yandex || 0}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Через Telegram</div>
+            <div class="admin-stat-num">${st.byProvider.telegram || 0}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">По номеру и паролю</div>
+            <div class="admin-stat-num">${st.byProvider.phone || 0}</div>
+          </div>
+        </div>
+
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <div class="card-title" style="margin:0">Реальные регистрации клиентов</div>
+              <div class="small muted">Все новые аккаунты, созданные клиентами через Яндекс ID, Telegram или форму регистрации</div>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-admin-refresh">↻ Обновить</button>
+          </div>
+
+          ${regs.length === 0 ? `
+            <div style="padding:18px 14px;border-radius:12px;background:var(--bg2);text-align:center" class="small muted">
+              Пока нет новых клиентских регистраций. Зарегистрируйте нового клиента на странице <a href="/auth" data-link style="color:var(--primary);text-decoration:underline">Вход и регистрация</a> — запись сразу появится здесь.
+            </div>
+          ` : `
+            <div class="admin-regs-list">
+              ${regs.map((r) => `
+                <div class="admin-reg-item">
+                  <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                      <b>${esc(r.name)}</b>
+                      ${providerBadge(r.authProvider, r.telegramUsername)}
+                    </div>
+                    <div class="small muted" style="word-break:break-word">
+                      ${esc(r.phone)} · ${esc(r.city || '—')} · объявлений: ${r.adsCount || 0}
+                    </div>
+                  </div>
+                  <div class="small muted" style="flex-shrink:0">${esc(UI.fmtDate ? UI.fmtDate(r.createdAt) : new Date(r.createdAt).toLocaleString('ru-RU'))}</div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+
+        <form id="admin-oauth-form" class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <div class="card-title" style="margin:0">Боевая (реальная) регистрация OAuth 2.0 — Яндекс ID и Telegram</div>
+              <div class="small muted">Настройки видны только администратору — обычным клиентам технические окна и ключи не показываются</div>
+            </div>
+            <span class="pill ${oa.liveMode ? 'green' : ''}">${oa.liveMode ? 'Боевой OAuth включён' : 'Клиентский демо-режим'}</span>
+          </div>
+
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border);cursor:pointer;font-size:13.5px;line-height:1.45">
+            <input type="checkbox" name="liveMode" id="adm-live-mode" style="margin-top:3px;flex-shrink:0" ${oa.liveMode ? 'checked' : ''}/>
+            <span><b>Включить боевой редирект на шлюзы Яндекс ID и Telegram для всех клиентов.</b><br/><span class="small muted">Когда выключено — для любого нового клиента работает чистая клиентская демо-регистрация без технических окон и без вставок.</span></span>
+          </label>
+
+          <div class="row">
+            <div class="card card-pad" style="padding:13px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
+              <b>1. Яндекс ID (oauth.yandex.ru)</b>
+              <div class="small muted">Callback URI для <code>oauth.yandex.ru/client/new</code>:</div>
+              <code style="display:block;padding:6px 8px;font-size:12px;word-break:break-all">${esc(oa.yandexRedirectUri || '')}</code>
+              <div class="field">
+                <label for="adm-ya-cid">YANDEX_CLIENT_ID</label>
+                <input class="input" id="adm-ya-cid" name="yandexClientId" placeholder="Client ID приложения Яндекса" value="${esc(oa.yandexClientId || '')}"/>
+              </div>
+              <div class="field">
+                <label for="adm-ya-sec">YANDEX_CLIENT_SECRET (для сервера)</label>
+                <input class="input" id="adm-ya-sec" name="yandexClientSecret" type="password" placeholder="${oa.hasYandexSecret ? '•••••••• (сохранён)' : 'Client Secret (необязательно для статики)'}"/>
+              </div>
+              <button type="button" class="btn btn-sm btn-auth-yandex" id="btn-adm-test-yandex">
+                <span class="auth-provider-ico yandex" aria-hidden="true">Я</span>
+                <span>Проверить реальный вход Яндекс ID</span>
+              </button>
+            </div>
+
+            <div class="card card-pad" style="padding:13px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
+              <b>2. Telegram (oauth.telegram.org)</b>
+              <div class="small muted">Домен для <code>@BotFather</code> → <code>/setdomain</code>:</div>
+              <code style="display:block;padding:6px 8px;font-size:12px;word-break:break-all">${esc(oa.domain || '')}</code>
+              <div class="field">
+                <label for="adm-tg-id">Числовой Bot ID (цифры до «:»)</label>
+                <input class="input" id="adm-tg-id" name="telegramBotId" inputmode="numeric" placeholder="Например: 7123456789" value="${esc(oa.telegramBotId || '')}"/>
+              </div>
+              <div class="field">
+                <label for="adm-tg-user">Username бота и TG_BOT_TOKEN</label>
+                <input class="input" id="adm-tg-user" name="telegramBotUsername" placeholder="Username бота без @" value="${esc(oa.telegramBotUsername || '')}"/>
+              </div>
+              <div class="field">
+                <input class="input" id="adm-tg-tok" name="tgBotToken" type="password" placeholder="${oa.hasTgToken ? '•••••••• (TG_BOT_TOKEN сохранён)' : 'TG_BOT_TOKEN (для сервера)'}"/>
+              </div>
+              <button type="button" class="btn btn-sm btn-auth-telegram" id="btn-adm-test-telegram">
+                <span class="auth-provider-ico telegram" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
+                </span>
+                <span>Проверить реальный вход Telegram</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">Сохранить настройки авторизации</button>
+          </div>
+        </form>
+      </div>`;
+      })() : '') + `
 
       ${activeTab === 'profile' ? `
       <div class="cab-pane">
@@ -4243,13 +4580,12 @@ if (typeof window.EventSource === 'function') {
   /* ---------------- вход / регистрация (реальный Сбер ID OIDC + Яндекс ID OAuth 2.0) ---------------- */
   function auth(state) {
     const meta = state.meta || {};
-    const demo = meta.demo || { phone: '+79990000001', password: 'demo1234' };
     return `
     <div class="container auth-shell">
       <div class="card card-pad auth-main-card">
         <div style="text-align:center;margin-bottom:4px">
           <div class="page-title" style="font-size:24px;margin-bottom:4px">Вход и регистрация</div>
-          <div class="muted small">Быстрый вход через Яндекс ID, Telegram или по номеру с паролем</div>
+          <div class="muted small">Войдите через Яндекс ID, Telegram или по номеру телефона</div>
         </div>
 
         <div id="auth-error-banner" class="auth-alert-err" hidden></div>
@@ -4280,10 +4616,6 @@ if (typeof window.EventSource === 'function') {
           <div class="field">${label('Телефон', 'login-phone')}<input class="input auth-phone-mask" name="phone" id="login-phone" placeholder="+7 (999) 000-00-00" autocomplete="tel" required/></div>
           <div class="field">${label('Пароль', 'login-password')}<input class="input" name="password" id="login-password" type="password" placeholder="Введите пароль" autocomplete="current-password" required/></div>
           <button class="btn btn-primary" type="submit">Войти</button>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-link-muted small" id="fill-demo-login" data-demo-phone="${esc(demo.phone)}" data-demo-pass="${esc(demo.password)}">Подставить демо-вход</button>
-            <button type="button" class="btn-link-muted small" data-open-oauth-setup>⚙️ Настройка Яндекс ID и Telegram</button>
-          </div>
         </form>
 
         <form id="register-form" class="auth-subform" hidden>
@@ -4294,23 +4626,17 @@ if (typeof window.EventSource === 'function') {
           </div>
           <div class="row">
             <div class="field">${label('Пароль', 'reg-password')}<input class="input" name="password" id="reg-password" type="password" placeholder="Минимум 6 символов" autocomplete="new-password" required/></div>
-            <div class="field">${label('Город или посёлок', 'reg-city')}<input class="input" name="city" id="reg-city" list="ru-places-reg" placeholder="Город, посёлок или село" value="Москва"/>${ruPlacesDatalist(meta, 'ru-places-reg')}</div>
+            <div class="field">${label('Город или посёлок', 'reg-city')}<input class="input" name="city" id="reg-city" list="ru-places-reg" placeholder="Ваш город или посёлок" value=""/>${ruPlacesDatalist(meta, 'ru-places-reg')}</div>
           </div>
           <label style="display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.45;cursor:pointer">
             <input type="checkbox" name="consent" id="reg-consent" style="margin-top:3px;flex-shrink:0" required/>
             <span>Даю согласие на обработку персональных данных согласно <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политике конфиденциальности</a> (152-ФЗ).</span>
           </label>
-          <button class="btn btn-primary" id="reg-submit-btn" type="submit">Создать аккаунт</button>
-          <button type="button" class="btn btn-auth-telegram" id="btn-reg-telegram">
-            <span class="auth-provider-ico telegram" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
-            </span>
-            <span>Или подтвердить и войти через Telegram</span>
-          </button>
+          <button class="btn btn-primary" id="reg-submit-btn" type="submit">Зарегистрироваться</button>
         </form>
 
         <div class="small muted" style="text-align:center;font-size:11.5px;line-height:1.45;padding-top:4px;border-top:1px solid var(--border)">
-          Продолжая вход через Яндекс ID или Telegram, вы принимаете <a href="#" data-open-offer style="color:var(--primary)">Оферту</a> и <a href="#" data-open-privacy style="color:var(--primary)">Политику ПДн (152-ФЗ)</a>.
+          Продолжая вход или регистрацию, вы принимаете <a href="#" data-open-offer style="color:var(--primary)">Оферту</a> и <a href="#" data-open-privacy style="color:var(--primary)">Политику ПДн (152-ФЗ)</a>.
         </div>
       </div>
     </div>`;
@@ -5856,19 +6182,85 @@ if (typeof window.EventSource === 'function') {
     });
   }
 
-  /* ---- Личный кабинет (/me) со вкладками: Профиль · Продвижение · Бизнес (PRO только после покупки промо) ---- */
+  async function loadAdminOverviewIfNeeded() {
+    if (!state.me || !state.me.isAdmin) {
+      state.adminOverview = null;
+      return null;
+    }
+    try {
+      state.adminOverview = await API.get('/api/admin/overview');
+      return state.adminOverview;
+    } catch (e) {
+      return state.adminOverview || null;
+    }
+  }
+
+  /* ---- Личный кабинет (/me) со вкладками: Админ · Профиль · Продвижение · Бизнес (PRO только после покупки промо) ---- */
   function bindSettingsView() {
     $$('[data-cab-tab]').forEach((btn) => {
-      btn.onclick = () => {
+      btn.onclick = async () => {
         const nextTab = btn.dataset.cabTab || 'profile';
         if (nextTab === 'pro' && !hasUnlockedPro()) return;
+        if (nextTab === 'admin' && !(state.me && state.me.isAdmin)) return;
         state.cabinetTab = nextTab;
-        const q = nextTab === 'profile' ? '' : '?tab=' + encodeURIComponent(nextTab);
+        const defaultTab = (state.me && state.me.isAdmin) ? 'admin' : 'profile';
+        const q = nextTab === defaultTab ? '' : '?tab=' + encodeURIComponent(nextTab);
         try { history.replaceState({}, '', toHref('/me' + q)); } catch (e) {}
-        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+        if (nextTab === 'admin') await loadAdminOverviewIfNeeded();
+        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
         bindSettingsView();
       };
     });
+
+    const refreshAdmBtn = $('#btn-admin-refresh');
+    if (refreshAdmBtn) {
+      refreshAdmBtn.onclick = async () => {
+        await loadAdminOverviewIfNeeded();
+        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
+        bindSettingsView();
+        toast('Список регистраций обновлён');
+      };
+    }
+
+    const adminOAuthForm = $('#admin-oauth-form');
+    if (adminOAuthForm) {
+      adminOAuthForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(adminOAuthForm);
+        const payload = {
+          liveMode: !!adminOAuthForm.querySelector('#adm-live-mode').checked,
+          yandexClientId: String(fd.get('yandexClientId') || '').trim(),
+          yandexClientSecret: String(fd.get('yandexClientSecret') || '').trim(),
+          telegramBotId: extractTelegramBotId(fd.get('telegramBotId')),
+          telegramBotUsername: String(fd.get('telegramBotUsername') || '').replace(/^@/, '').trim(),
+          tgBotToken: String(fd.get('tgBotToken') || '').trim(),
+        };
+        try {
+          await API.post('/api/admin/oauth-config', payload);
+          saveLocalOAuthConfig({
+            yandexClientId: payload.yandexClientId,
+            telegramBotId: payload.telegramBotId,
+            telegramBotUsername: payload.telegramBotUsername,
+            liveMode: payload.liveMode,
+          });
+          await loadAdminOverviewIfNeeded();
+          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
+          bindSettingsView();
+          toast('Настройки авторизации сохранены');
+        } catch (err) {
+          toast(err.message || 'Не удалось сохранить настройки', 'err');
+        }
+      };
+    }
+
+    const admTestYa = $('#btn-adm-test-yandex');
+    if (admTestYa) {
+      admTestYa.onclick = () => launchLiveYandexRedirect(true);
+    }
+    const admTestTg = $('#btn-adm-test-telegram');
+    if (admTestTg) {
+      admTestTg.onclick = () => launchLiveTelegramRedirect(true);
+    }
 
     renderMePromos();
 
@@ -5958,7 +6350,7 @@ if (typeof window.EventSource === 'function') {
           state.me = r.user;
           renderUserSlot(state.counts);
           toast('Изменения сохранены');
-          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro() });
+          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
           bindSettingsView();
         } catch (err) { toast(err.message, 'err'); }
       };
@@ -5968,16 +6360,23 @@ if (typeof window.EventSource === 'function') {
   async function renderSettings(params) {
     if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы открыть личный кабинет.'); return; }
     const canSeePro = hasUnlockedPro();
+    const isAdmin = !!state.me.isAdmin;
     const tabParam = params && typeof params.get === 'function' ? params.get('tab') : '';
-    if (tabParam === 'promos' || tabParam === 'profile') state.cabinetTab = tabParam;
+    if (tabParam === 'admin' && isAdmin) state.cabinetTab = 'admin';
+    else if (tabParam === 'promos' || tabParam === 'profile') state.cabinetTab = tabParam;
     else if (tabParam === 'pro' && canSeePro) state.cabinetTab = 'pro';
+    else if (!tabParam && isAdmin && !state.cabinetTab) state.cabinetTab = 'admin';
+    else if (!tabParam && isAdmin) state.cabinetTab = 'admin';
     else if (!tabParam && state.cabinetTab === 'pro' && !canSeePro) state.cabinetTab = 'profile';
-    else if (tabParam === 'pro' && !canSeePro) {
+    else if ((tabParam === 'pro' && !canSeePro) || (tabParam === 'admin' && !isAdmin)) {
       state.cabinetTab = 'profile';
       try { history.replaceState({}, '', toHref('/me')); } catch (e) {}
     }
 
-    app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro });
+    if (state.cabinetTab === 'admin' && isAdmin) {
+      await loadAdminOverviewIfNeeded();
+    }
+    app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro, adminOverview: state.adminOverview });
     bindSettingsView();
   }
 
@@ -6099,23 +6498,21 @@ if (typeof window.EventSource === 'function') {
     }
   }
 
-  async function startRealYandexOAuth() {
+  async function launchLiveYandexRedirect(fromAdmin = false) {
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
     const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
 
-    // 1. Боевой серверный OAuth 2.0 + PKCE редирект
     if (providers.serverMode && providers.yandex && providers.yandex.configured) {
       location.href = '/api/auth/yandex/start';
-      return;
+      return true;
     }
     if (extBackend && !cfg.yandexClientId) {
       location.href = `${extBackend}/api/auth/yandex/start`;
-      return;
+      return true;
     }
 
-    // 2. Реальный браузерный OAuth 2.0 редирект на oauth.yandex.ru (работает в т.ч. на GitHub Pages!)
-    const clientId = String(cfg.yandexClientId || (providers.yandex && providers.yandex.clientId) || '').trim();
+    const clientId = String((providers.yandex && providers.yandex.clientId) || cfg.yandexClientId || '').trim();
     if (clientId) {
       const redirectUri = location.origin + (window.__BASE_PATH__ || '') + '/auth';
       const stateVal = randomBase64Url(18);
@@ -6127,15 +6524,145 @@ if (typeof window.EventSource === 'function') {
         state: stateVal,
       });
       location.href = `https://oauth.yandex.ru/authorize?${params.toString()}`;
-      return;
+      return true;
     }
 
-    // 3. Ключ ещё не прописан — открываем окно подключения реального YANDEX_CLIENT_ID
-    openOAuthSetupModal('yandex');
+    if (fromAdmin) {
+      toast('Укажите YANDEX_CLIENT_ID выше и нажмите «Сохранить настройки авторизации»', 'err', 4000);
+    }
+    return false;
+  }
+
+  async function launchLiveTelegramRedirect(fromAdmin = false) {
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
+
+    if (providers.serverMode && providers.telegram && providers.telegram.configured) {
+      location.href = '/api/auth/telegram/start';
+      return true;
+    }
+    if (extBackend && !cfg.telegramBotId) {
+      location.href = `${extBackend}/api/auth/telegram/start`;
+      return true;
+    }
+
+    const botId = extractTelegramBotId((providers.telegram && providers.telegram.botId) || cfg.telegramBotId || '');
+    if (botId) {
+      const returnTo = location.origin + (window.__BASE_PATH__ || '') + '/auth';
+      const params = new URLSearchParams({
+        bot_id: botId,
+        origin: location.origin,
+        embed: '0',
+        request_access: 'write',
+        return_to: returnTo,
+      });
+      location.href = `https://oauth.telegram.org/auth?${params.toString()}`;
+      return true;
+    }
+
+    if (fromAdmin) {
+      toast('Укажите числовой Bot ID выше и нажмите «Сохранить настройки авторизации»', 'err', 4000);
+    }
+    return false;
+  }
+
+  /* Чистая клиентская демо-регистрация / вход без вставок и технических подсказок */
+  function openClientDemoOAuthModal(provider = 'yandex') {
+    const isTg = provider === 'telegram';
+    const title = isTg ? 'Вход через Telegram' : 'Вход с Яндекс ID';
+    const btnClass = isTg ? 'btn-auth-telegram' : 'btn-auth-yandex';
+    const btnLabel = isTg ? 'Продолжить через Telegram' : 'Продолжить с Яндекс ID';
+    const badgeHtml = isTg
+      ? `<span class="auth-provider-ico telegram" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg></span>`
+      : `<span class="auth-provider-ico yandex" aria-hidden="true">Я</span>`;
+
+    openModal({
+      title,
+      body: `
+        <form id="client-oauth-demo-form" style="display:flex;flex-direction:column;gap:12px">
+          <div class="small muted" style="line-height:1.45">
+            Заполните контактные данные профиля, чтобы продолжить вход и размещать объявления.
+          </div>
+          <div class="field">
+            <label for="cdo-name">Ваше имя</label>
+            <input class="input" id="cdo-name" name="name" placeholder="Имя и фамилия" value="" autocomplete="name" required/>
+          </div>
+          <div class="field">
+            <label for="cdo-phone">Номер телефона</label>
+            <input class="input" id="cdo-phone" name="phone" placeholder="+7 (999) 000-00-00" value="" inputmode="tel" autocomplete="tel" required/>
+          </div>
+          ${isTg ? `
+          <div class="field">
+            <label for="cdo-tg">Имя пользователя в Telegram (необязательно)</label>
+            <input class="input" id="cdo-tg" name="telegramUsername" placeholder="@username" value=""/>
+          </div>` : ''}
+          <div class="field">
+            <label for="cdo-city">Город или населённый пункт</label>
+            <input class="input" id="cdo-city" name="city" list="ru-places-reg" placeholder="Ваш город или посёлок" value=""/>
+          </div>
+          <label style="display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.45;cursor:pointer">
+            <input type="checkbox" id="cdo-consent" style="margin-top:3px;flex-shrink:0" required/>
+            <span>Согласен(на) на обработку персональных данных (152-ФЗ).</span>
+          </label>
+          <button type="submit" class="btn btn-auth-provider ${btnClass}" style="margin-top:2px">
+            ${badgeHtml}
+            <span>${btnLabel}</span>
+          </button>
+        </form>
+      `,
+      onMount: (root, close) => {
+        const nameInp = root.querySelector('#cdo-name');
+        const phoneInp = root.querySelector('#cdo-phone');
+        if (nameInp) setTimeout(() => nameInp.focus(), 50);
+        if (phoneInp) {
+          phoneInp.addEventListener('input', () => {
+            const f = formatRuPhoneMask(phoneInp.value);
+            if (f) phoneInp.value = f;
+          });
+        }
+        const form = root.querySelector('#client-oauth-demo-form');
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const consent = root.querySelector('#cdo-consent');
+          if (!consent || !consent.checked) {
+            return toast('Подтвердите согласие на обработку персональных данных', 'err');
+          }
+          const fd = new FormData(form);
+          try {
+            await API.post('/api/auth/demo-oauth', {
+              provider,
+              name: fd.get('name'),
+              phone: fd.get('phone'),
+              city: fd.get('city'),
+              telegramUsername: fd.get('telegramUsername') || '',
+            });
+            saveConsentLog(provider, String(fd.get('phone') || provider));
+            close();
+            await loadMe(true);
+            toast(isTg ? 'Вход через Telegram выполнен!' : 'Вход с Яндекс ID выполнен!');
+            navigate('/');
+          } catch (err) {
+            toast(err.message || 'Проверьте введённые данные', 'err');
+          }
+        };
+      },
+    });
+  }
+
+  async function startRealYandexOAuth() {
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const isLive = !!(providers.liveMode || cfg.liveMode);
+    if (isLive) {
+      const redirected = await launchLiveYandexRedirect(false);
+      if (redirected) return;
+    }
+    openClientDemoOAuthModal('yandex');
   }
 
   async function startRealTelegramAuth() {
-    // 1. Если сайт уже открыт внутри Telegram Mini App — мгновенный вход по данным Telegram WebApp
+    // 1. Если открыто внутри Telegram Mini App — мгновенный вход
     const tgApp = window.Telegram && window.Telegram.WebApp;
     if (tgApp && tgApp.initDataUnsafe && tgApp.initDataUnsafe.user && tgApp.initDataUnsafe.user.id) {
       try {
@@ -6155,35 +6682,12 @@ if (typeof window.EventSource === 'function') {
 
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
-    const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
-
-    // 2. Серверный редирект на oauth.telegram.org/auth
-    if (providers.serverMode && providers.telegram && providers.telegram.configured) {
-      location.href = '/api/auth/telegram/start';
-      return;
+    const isLive = !!(providers.liveMode || cfg.liveMode);
+    if (isLive) {
+      const redirected = await launchLiveTelegramRedirect(false);
+      if (redirected) return;
     }
-    if (extBackend && !cfg.telegramBotId) {
-      location.href = `${extBackend}/api/auth/telegram/start`;
-      return;
-    }
-
-    // 3. Прямой браузерный редирект на официальный шлюз https://oauth.telegram.org/auth
-    const botId = extractTelegramBotId(cfg.telegramBotId || (providers.telegram && providers.telegram.botId) || '');
-    if (botId) {
-      const returnTo = location.origin + (window.__BASE_PATH__ || '') + '/auth';
-      const params = new URLSearchParams({
-        bot_id: botId,
-        origin: location.origin,
-        embed: '0',
-        request_access: 'write',
-        return_to: returnTo,
-      });
-      location.href = `https://oauth.telegram.org/auth?${params.toString()}`;
-      return;
-    }
-
-    // 4. Бот ещё не указан — открываем окно подключения Telegram-бота (@BotFather) и Яндекс ID
-    openOAuthSetupModal('telegram');
+    openClientDemoOAuthModal('telegram');
   }
 
   async function mountTelegramWidgetIfConfigured() {
@@ -6191,10 +6695,11 @@ if (typeof window.EventSource === 'function') {
     if (!slot) return;
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
-    const botUsername = String(cfg.telegramBotUsername || (providers.telegram && providers.telegram.botUsername) || '')
+    const isLive = !!(providers.liveMode || cfg.liveMode);
+    const botUsername = String((providers.telegram && providers.telegram.botUsername) || cfg.telegramBotUsername || '')
       .replace(/^@/, '')
       .trim();
-    if (!botUsername) {
+    if (!isLive || !botUsername) {
       slot.hidden = true;
       slot.innerHTML = '';
       return;
@@ -6225,101 +6730,6 @@ if (typeof window.EventSource === 'function') {
       sc.setAttribute('data-onauth', '__onTelegramWidgetAuth(user)');
     }
     slot.appendChild(sc);
-  }
-
-  async function openOAuthSetupModal(focusProvider = 'yandex') {
-    const providers = await getAuthProvidersInfo();
-    const cfg = getLocalOAuthConfig();
-    const pageAuthUrl = location.origin + (window.__BASE_PATH__ || '') + '/auth';
-    const yandexCb = providers.serverMode
-      ? (providers.yandex && providers.yandex.redirectUri) || (location.origin + '/api/auth/yandex/callback')
-      : pageAuthUrl;
-    const currentDomain = location.hostname || 'ваш-домен.ru';
-
-    openModal({
-      title: 'Подключение Яндекс ID и Telegram',
-      body: `
-        <form id="oauth-real-cfg-form" style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.5">
-          <div class="tg-modal-banner">
-            <span class="auth-provider-ico telegram">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
-            </span>
-            <div>
-              <b>Реальный вход без ИП/ООО (бесплатно за 2 минуты)</b>
-              <div class="small muted">Яндекс ID (<code>oauth.yandex.ru</code>) и Telegram (<code>oauth.telegram.org</code>) бесплатно выдают ключи любому владельцу сайта и работают в т.ч. на GitHub Pages.</div>
-            </div>
-          </div>
-
-          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <b>1. Яндекс ID (oauth.yandex.ru · OAuth 2.0)</b>
-              <span class="pill ${(providers.yandex && providers.yandex.configured) || cfg.yandexClientId ? 'green' : ''}">
-                ${(providers.yandex && providers.yandex.configured) ? 'Сервер подключён' : cfg.yandexClientId ? 'Client ID задан' : 'Нужен Client ID'}
-              </span>
-            </div>
-            <div class="small muted">Откройте <code>oauth.yandex.ru/client/new</code> → «Веб-сервисы» → доступы <code>login:info</code>, <code>login:default_phone</code>. Укажите Callback URI:</div>
-            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(yandexCb)}</code>
-            <div class="field">
-              <label for="cfg-ya-cid">YANDEX_CLIENT_ID</label>
-              <input class="input" id="cfg-ya-cid" name="yandexClientId" placeholder="Например: a1b2c3d4e5f6478990a1b2c3d4e5f678" value="${UI.esc(cfg.yandexClientId || '')}"/>
-            </div>
-          </div>
-
-          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <b>2. Telegram (oauth.telegram.org · @BotFather)</b>
-              <span class="pill ${(providers.telegram && providers.telegram.configured) || cfg.telegramBotId ? 'green' : ''}">
-                ${(providers.telegram && providers.telegram.configured) ? 'Сервер подключён' : cfg.telegramBotId ? 'Bot ID задан' : 'Нужен Bot ID'}
-              </span>
-            </div>
-            <div class="small muted">В Telegram откройте <code>@BotFather</code> → <code>/newbot</code>, затем отправьте <code>/setdomain</code> и укажите домен:</div>
-            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(currentDomain)}</code>
-            <div class="row">
-              <div class="field">
-                <label for="cfg-tg-id">Числовой ID бота (цифры до «:» в токене)</label>
-                <input class="input" id="cfg-tg-id" name="telegramBotId" inputmode="numeric" placeholder="Например: 7123456789" value="${UI.esc(cfg.telegramBotId || '')}"/>
-              </div>
-              <div class="field">
-                <label for="cfg-tg-user">Username бота (опционально)</label>
-                <input class="input" id="cfg-tg-user" name="telegramBotUsername" placeholder="CoffeeITAuthBot" value="${UI.esc(cfg.telegramBotUsername || '')}"/>
-              </div>
-            </div>
-          </div>
-
-          <div class="small muted" style="font-size:12px">
-            На своём хостинге достаточно прописать <code>YANDEX_CLIENT_ID</code>, <code>YANDEX_CLIENT_SECRET</code>, <code>TG_BOT_TOKEN</code> и <code>TG_BOT_USERNAME</code> в файл <code>.env</code> (образец в <code>.env.example</code>).
-          </div>
-
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="submit" class="btn btn-primary" style="flex:1">Сохранить и продолжить вход</button>
-          </div>
-        </form>`,
-      onMount: (root, close) => {
-        const focusInp = root.querySelector(focusProvider === 'telegram' ? '#cfg-tg-id' : '#cfg-ya-cid');
-        if (focusInp) setTimeout(() => focusInp.focus(), 60);
-        const form = root.querySelector('#oauth-real-cfg-form');
-        form.onsubmit = (e) => {
-          e.preventDefault();
-          const fd = new FormData(form);
-          const rawBotId = String(fd.get('telegramBotId') || '').trim();
-          const nextCfg = {
-            yandexClientId: String(fd.get('yandexClientId') || '').trim(),
-            telegramBotId: extractTelegramBotId(rawBotId),
-            telegramBotUsername: String(fd.get('telegramBotUsername') || '').replace(/^@/, '').trim(),
-            backendUrl: cfg.backendUrl || '',
-          };
-          saveLocalOAuthConfig(nextCfg);
-          close();
-          toast('Параметры Яндекс ID и Telegram сохранены');
-          if (location.pathname.endsWith('/auth')) mountTelegramWidgetIfConfigured();
-          if (focusProvider === 'telegram' && nextCfg.telegramBotId) {
-            startRealTelegramAuth();
-          } else if (focusProvider === 'yandex' && nextCfg.yandexClientId) {
-            startRealYandexOAuth();
-          }
-        };
-      },
-    });
   }
 
   async function handleOAuthReturn() {
@@ -6373,7 +6783,7 @@ if (typeof window.EventSource === 'function') {
       }
     }
 
-    // 3. Обработка возврата с серверного OAuth редиректа (?auth_ok=yandex|telegram, ?oauth_setup=...)
+    // 3. Обработка возврата с серверного OAuth редиректа (?auth_ok=yandex|telegram)
     const sp = new URLSearchParams(location.search);
     if (sp.get('auth_ok')) {
       const prov = sp.get('auth_ok') === 'telegram' ? 'Telegram' : 'Яндекс ID';
@@ -6382,12 +6792,6 @@ if (typeof window.EventSource === 'function') {
       history.replaceState({}, '', clean);
       setTimeout(() => toast(`Вход через ${prov} успешно выполнен!`), 150);
     }
-    if (sp.get('oauth_setup')) {
-      const p = sp.get('oauth_setup') === 'telegram' ? 'telegram' : 'yandex';
-      sp.delete('oauth_setup');
-      history.replaceState({}, '', location.pathname + (sp.toString() ? '?' + sp.toString() : ''));
-      setTimeout(() => openOAuthSetupModal(p), 180);
-    }
     return false;
   }
 
@@ -6395,7 +6799,6 @@ if (typeof window.EventSource === 'function') {
   function renderAuth() {
     app.innerHTML = Views.auth({ meta: state.meta });
 
-    // Показ ошибки OAuth из URL (?auth_error=...)
     const sp = new URLSearchParams(location.search);
     const errMsg = sp.get('auth_error');
     const errBanner = $('#auth-error-banner');
@@ -6404,7 +6807,6 @@ if (typeof window.EventSource === 'function') {
       errBanner.hidden = false;
     }
 
-    // Живая маска российского номера +7 (999) 000-00-00
     $$('.auth-phone-mask').forEach((inp) => {
       inp.addEventListener('input', () => {
         const formatted = formatRuPhoneMask(inp.value);
@@ -6412,7 +6814,6 @@ if (typeof window.EventSource === 'function') {
       });
     });
 
-    // Вкладки Вход / Регистрация
     const loginForm = $('#login-form');
     const regForm = $('#register-form');
     $$('[data-auth-tab]').forEach((tab) => {
@@ -6424,7 +6825,6 @@ if (typeof window.EventSource === 'function') {
       };
     });
 
-    // 1. Кнопки реального OAuth (Яндекс ID и Telegram)
     $$('[data-oauth]').forEach((btn) => {
       btn.onclick = () => {
         if (btn.dataset.oauth === 'telegram') startRealTelegramAuth();
@@ -6432,33 +6832,8 @@ if (typeof window.EventSource === 'function') {
       };
     });
 
-    // 2. Официальный виджет Telegram Login (если задан username бота)
     mountTelegramWidgetIfConfigured();
 
-    // 3. Окно настройки Яндекс ID / Telegram
-    $$('[data-open-oauth-setup]').forEach((btn) => {
-      btn.onclick = () => openOAuthSetupModal('yandex');
-    });
-
-    // 4. Кнопка входа через Telegram внутри вкладки Регистрация
-    const regTgBtn = $('#btn-reg-telegram');
-    if (regTgBtn) {
-      regTgBtn.onclick = () => startRealTelegramAuth();
-    }
-
-    // 5. Подстановка демо-аккаунта в 1 клик для проверки функционала доски
-    const demoBtn = $('#fill-demo-login');
-    if (demoBtn) {
-      demoBtn.onclick = () => {
-        const lp = $('#login-phone');
-        const pw = $('#login-password');
-        if (lp) lp.value = formatRuPhoneMask(demoBtn.dataset.demoPhone || '+79990000001');
-        if (pw) pw.value = demoBtn.dataset.demoPass || 'demo1234';
-        toast('Тестовые данные подставлены — нажмите «Войти»');
-      };
-    }
-
-    // 6. Стандартный вход по номеру и паролю
     if (loginForm) {
       loginForm.onsubmit = async (e) => {
         e.preventDefault();
@@ -6466,13 +6841,18 @@ if (typeof window.EventSource === 'function') {
         try {
           await API.post('/api/auth/login', { phone: fd.get('phone'), password: fd.get('password') });
           await loadMe(true);
-          toast('Добро пожаловать в CoffeeIT!');
-          navigate('/');
+          if (state.me && state.me.isAdmin) {
+            state.cabinetTab = 'admin';
+            toast('Вход выполнен в кабинет администратора');
+            navigate('/me?tab=admin');
+          } else {
+            toast('Добро пожаловать в CoffeeIT!');
+            navigate('/');
+          }
         } catch (err) { toast(err.message, 'err'); }
       };
     }
 
-    // 7. Стандартная регистрация с паролем
     if (regForm) {
       regForm.onsubmit = async (e) => {
         e.preventDefault();

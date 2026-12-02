@@ -44,6 +44,10 @@ function seed(force = false) {
       ratingCount: extra.ratingCount || 0,
       createdAt: hoursAgo(extra.days || 40),
       verified: extra.verified !== false,
+      isAdmin: !!extra.isAdmin,
+      isSeed: true,
+      isRealRegistration: false,
+      authProvider: extra.authProvider || 'phone',
       isPro: !!extra.isPro,
       sellerType: extra.sellerType || 'private',
       inn: extra.inn || '',
@@ -54,6 +58,12 @@ function seed(force = false) {
     d.users.push(u);
     return u;
   };
+
+  mkUser('Администратор', '+79990000000', 'Москва', 'admin1234', {
+    about: 'Администратор площадки CoffeeIT',
+    isAdmin: true,
+    days: 60,
+  });
 
   const anna = mkUser('Анна', '+79990000001', 'Москва', 'demo1234', {
     about: 'Продаю вещи из дома, всё в хорошем состоянии. Отвечаю быстро, отправляю по РФ через СДЭК и Яндекс Доставку.',

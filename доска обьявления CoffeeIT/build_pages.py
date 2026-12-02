@@ -59,12 +59,49 @@ function hydrateDemo(seed) {
   return seed;
 }
 
+function ensureAdminInStore(d) {
+  if (!d || !Array.isArray(d.users)) return d;
+  d.meta = d.meta || {};
+  const seedPhones = { '+79990000000': 1, '+79990000001': 1, '+79990000002': 1, '+79990000003': 1, '+79990000004': 1 };
+  d.users.forEach((u) => {
+    if (seedPhones[u.phone]) {
+      u.isSeed = true;
+      u.isRealRegistration = false;
+    }
+    if (u.phone === '+79990000000') {
+      u.isAdmin = true;
+      if (!u.password || u.password === hashPass('demo1234')) u.password = hashPass('admin1234');
+    } else if (!u.password) {
+      u.password = hashPass('demo1234');
+    }
+  });
+  if (!d.users.some((u) => u.isAdmin)) {
+    d.users.unshift({
+      id: 'u_admin',
+      name: 'Администратор',
+      phone: '+79990000000',
+      city: 'Москва',
+      password: hashPass('admin1234'),
+      avatar: null,
+      about: 'Администратор площадки CoffeeIT',
+      ratingSum: 0,
+      ratingCount: 0,
+      createdAt: Date.now() - 86400000 * 60,
+      verified: true,
+      isAdmin: true,
+      isSeed: true,
+      isRealRegistration: false,
+      authProvider: 'phone',
+    });
+  }
+  return d;
+}
+
 function seedData() {
   const seed = JSON.parse(JSON.stringify(window.__KOPEIKINO_DEMO__ || { version: 1, sessions: {}, users: [], ads: [], chats: [], messages: [], favorites: [], deals: [], reviews: [] }));
   if (window.__KOPEIKINO_DEMO_RELATIVE__) hydrateDemo(seed);
   seed.meta = { seeded: true };
-  seed.users.forEach(u => { if (!u.password) u.password = hashPass('demo1234'); });
-  return seed;
+  return ensureAdminInStore(seed);
 }
 
 // Данные жили в localStorage, но там всего ~5 МБ: несколько фото — и сохранение
@@ -137,6 +174,7 @@ function idbPut(value) {
 // Синхронное чтение всегда из памяти; память наполняется при старте (initStore)
 function readData() {
   if (!memData) memData = seedData();
+  else ensureAdminInStore(memData);
   return memData;
 }
 
@@ -239,13 +277,116 @@ const repo = {
     if (!phone) { const e = new Error('Телефон в формате +7 999 000-00-00'); e.status = 400; throw e; }
     if (password.length < 6) { const e = new Error('Пароль не короче 6 символов'); e.status = 400; throw e; }
     if (d.users.some(u => u.phone === phone)) { const e = new Error('Такой номер уже зарегистрирован'); e.status = 409; throw e; }
-    const u = { id: this.nextId('u_'), name, phone, password: hashPass(password), city: String(body.city || 'Москва'),
+    const u = { id: this.nextId('u_'), name, phone, password: hashPass(password),
+      city: String(body.city || '').trim() || 'Москва',
       about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-      verified: false, authProvider: 'phone' };
+      verified: false, isSeed: false, isRealRegistration: true, authProvider: 'phone' };
     d.users.push(u);
     writeData(d);
     setSession(u.id);
     return { user: publicUser(u) };
+  },
+
+  demoOAuth(d, body) {
+    const provider = body && body.provider === 'telegram' ? 'telegram' : 'yandex';
+    const name = String((body && body.name) || '').trim();
+    const phone = normalizePhone(body && body.phone);
+    const city = String((body && body.city) || '').trim() || 'Москва';
+    const telegramUsername = String((body && body.telegramUsername) || '').replace(/^@/, '').trim();
+    if (name.length < 2) { const e = new Error('Укажите ваше имя'); e.status = 400; throw e; }
+    if (!phone) { const e = new Error('Укажите номер телефона в формате +7 (999) 000-00-00'); e.status = 400; throw e; }
+    let u = d.users.find(x => x.phone === phone && !x.isAdmin);
+    if (!u) {
+      if (d.users.some(x => x.phone === phone && x.isAdmin)) {
+        const e = new Error('Для аккаунта администратора используйте вход по паролю');
+        e.status = 409;
+        throw e;
+      }
+      u = {
+        id: this.nextId('u_'),
+        name, phone,
+        password: hashPass('oauth_' + phone + '_' + Date.now()),
+        city, about: '', avatar: null,
+        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        verified: true, isSeed: false, isRealRegistration: true,
+        telegramUsername: provider === 'telegram' ? telegramUsername : '',
+        authProvider: provider,
+      };
+      d.users.push(u);
+    } else {
+      if (!u.isSeed) { u.name = name || u.name; if (city) u.city = city; }
+      if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
+      u.verified = true;
+    }
+    writeData(d);
+    setSession(u.id);
+    return { user: publicUser(u) };
+  },
+
+  adminOverview(d) {
+    const sid = getSession();
+    const me = d.users.find(x => x.id === sid);
+    if (!me || !me.isAdmin) { const e = new Error('Доступ разрешён только администратору'); e.status = 403; throw e; }
+    const saved = (d.meta && d.meta.oauthConfig) || {};
+    const base = window.location.origin + (window.__BASE_PATH__ || '');
+    const realUsers = d.users
+      .filter(u => !u.isSeed && !u.isAdmin)
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .map(u => ({
+        id: u.id,
+        name: u.name,
+        phone: u.phone,
+        city: u.city || '—',
+        authProvider: u.authProvider || 'phone',
+        telegramUsername: u.telegramUsername || '',
+        verified: !!u.verified,
+        createdAt: u.createdAt,
+        adsCount: d.ads.filter(ad => ad.ownerId === u.id).length,
+      }));
+    const byProvider = {
+      phone: realUsers.filter(u => u.authProvider === 'phone').length,
+      yandex: realUsers.filter(u => u.authProvider === 'yandex').length,
+      telegram: realUsers.filter(u => u.authProvider === 'telegram').length,
+    };
+    return {
+      stats: {
+        realRegistrations: realUsers.length,
+        totalUsers: d.users.filter(u => !u.isAdmin).length,
+        activeAds: d.ads.filter(x => x.status === 'active').length,
+        totalDeals: d.deals.length,
+        byProvider,
+      },
+      registrations: realUsers,
+      oauth: {
+        liveMode: Boolean(saved.liveMode),
+        yandexClientId: saved.yandexClientId || '',
+        hasYandexSecret: Boolean(saved.yandexClientSecret),
+        yandexRedirectUri: base + '/auth',
+        telegramBotId: saved.telegramBotId || '',
+        telegramBotUsername: saved.telegramBotUsername || '',
+        hasTgToken: Boolean(saved.tgBotToken),
+        telegramRedirectUri: base + '/auth',
+        domain: window.location.hostname || 'github.io',
+      },
+    };
+  },
+
+  adminOAuthConfig(d, body) {
+    const sid = getSession();
+    const me = d.users.find(x => x.id === sid);
+    if (!me || !me.isAdmin) { const e = new Error('Доступ разрешён только администратору'); e.status = 403; throw e; }
+    d.meta = d.meta || {};
+    const prev = d.meta.oauthConfig || {};
+    d.meta.oauthConfig = {
+      liveMode: Boolean(body.liveMode),
+      yandexClientId: body.yandexClientId !== undefined ? String(body.yandexClientId || '').trim() : (prev.yandexClientId || ''),
+      yandexClientSecret: body.yandexClientSecret ? String(body.yandexClientSecret).trim() : (prev.yandexClientSecret || ''),
+      tgBotToken: body.tgBotToken ? String(body.tgBotToken).trim() : (prev.tgBotToken || ''),
+      telegramBotId: body.telegramBotId !== undefined ? String(body.telegramBotId || '').replace(/\D/g, '') : (prev.telegramBotId || ''),
+      telegramBotUsername: body.telegramBotUsername !== undefined ? String(body.telegramBotUsername || '').replace(/^@/, '').trim() : (prev.telegramBotUsername || ''),
+    };
+    writeData(d);
+    return { ok: true };
   },
 
   async yandexTokenLogin(body) {
@@ -273,7 +414,7 @@ const repo = {
           ? 'https://avatars.yandex.net/get-yapic/' + info.default_avatar_id + '/islands-200'
           : null,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-        verified: Boolean(normPhone), yandexId, authProvider: 'yandex',
+        verified: Boolean(normPhone), isSeed: false, isRealRegistration: true, yandexId, authProvider: 'yandex',
       };
       d.users.push(u);
     } else {
@@ -321,7 +462,7 @@ const repo = {
         about: '',
         avatar: photoUrl,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-        verified: true, telegramId, telegramUsername: username, authProvider: 'telegram',
+        verified: true, isSeed: false, isRealRegistration: true, telegramId, telegramUsername: username, authProvider: 'telegram',
       };
       d.users.push(u);
     } else {
@@ -635,7 +776,7 @@ function photoUrl(p) {
 function publicUser(u) {
   if (!u) return null;
   return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, avatar: u.avatar,
-    createdAt: u.createdAt, verified: u.verified,
+    createdAt: u.createdAt, verified: u.verified, isAdmin: !!u.isAdmin,
     authProvider: u.authProvider || 'phone', telegramUsername: u.telegramUsername || '',
     isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,
     shopName: u.shopName || '', shopHours: u.shopHours || '',
@@ -749,24 +890,28 @@ window.API = {
         })()));
       }
       if (path === '/api/auth/providers') {
+        const d = readData();
+        const saved = (d.meta && d.meta.oauthConfig) || {};
         const base = window.location.origin + (window.__BASE_PATH__ || '');
         return Promise.resolve({
           serverMode: false,
+          liveMode: Boolean(saved.liveMode),
           yandex: {
-            configured: false,
-            clientId: null,
+            configured: Boolean(saved.yandexClientId),
+            clientId: saved.yandexClientId || null,
             authorizeEndpoint: 'https://oauth.yandex.ru/authorize',
             redirectUri: base + '/auth',
           },
           telegram: {
-            configured: false,
-            botId: null,
-            botUsername: null,
+            configured: Boolean(saved.telegramBotId),
+            botId: saved.telegramBotId || null,
+            botUsername: saved.telegramBotUsername || null,
             authorizeEndpoint: 'https://oauth.telegram.org/auth',
             redirectUri: base + '/auth',
           },
         });
       }
+      if (path === '/api/admin/overview') return Promise.resolve(respondRead(d => repo.adminOverview(d)));
       if (path === '/api/me') return Promise.resolve(respondRead(d => repo.me(d)));
       if (path === '/api/ads') return Promise.resolve(respondRead(d => repo.searchAds(d, params || {})));
       if (path.startsWith('/api/ads/')) return Promise.resolve(respondRead(d => repo.getAd(d, decodeURIComponent(path.slice('/api/ads/'.length)))));
@@ -787,6 +932,8 @@ window.API = {
       // отвечаем сразу, иначе на переполненном хранилище нельзя было бы даже войти.
       if (path === '/api/auth/login') return Promise.resolve(repo.login(readData(), b));
       if (path === '/api/auth/register') return Promise.resolve(repo.register(readData(), b));
+      if (path === '/api/auth/demo-oauth') return Promise.resolve(repo.demoOAuth(readData(), b));
+      if (path === '/api/admin/oauth-config') return Promise.resolve(repo.adminOAuthConfig(readData(), b));
       if (path === '/api/auth/yandex/token') return repo.yandexTokenLogin(b);
       if (path === '/api/auth/telegram/verify') return Promise.resolve(repo.telegramVerifyLogin(b));
       if (path === '/api/auth/logout') return Promise.resolve(repo.logout());

@@ -847,17 +847,23 @@
     const u = state.me;
     if (!u) return loginRequired('Войдите, чтобы открыть личный кабинет.');
     const canSeePro = !!state.canSeePro;
-    const rawTab = state.cabinetTab || 'profile';
-    const activeTab = (rawTab === 'pro' && !canSeePro) ? 'profile' : rawTab;
+    const isAdmin = !!u.isAdmin;
+    const rawTab = state.cabinetTab || (isAdmin ? 'admin' : 'profile');
+    const activeTab = (rawTab === 'pro' && !canSeePro)
+      ? 'profile'
+      : (rawTab === 'admin' && !isAdmin)
+        ? 'profile'
+        : rawTab;
     const refCode = 'CIT-' + String(u.id || 'USER').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(-5);
     const isPro = !!u.isPro;
+    const adminData = state.adminOverview || null;
 
     return `
     <div class="container">
       <div class="page-head">
         <div>
-          <div class="page-title">Личный кабинет</div>
-          <div class="muted small">${esc(u.name)} · управление профилем и объявлениями</div>
+          <div class="page-title">${isAdmin && activeTab === 'admin' ? 'Кабинет администратора' : 'Личный кабинет'}</div>
+          <div class="muted small">${esc(u.name)}${isAdmin ? ' · права администратора' : ' · управление профилем и объявлениями'}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <a class="btn btn-sm" href="/my" data-link>Мои объявления</a>
@@ -866,10 +872,136 @@
       </div>
 
       <div class="cab-tabs" role="tablist" aria-label="Разделы личного кабинета">
+        ${isAdmin ? `<button type="button" class="cab-tab ${activeTab === 'admin' ? 'active' : ''}" data-cab-tab="admin">🛡 Админ-панель</button>` : ''}
         <button type="button" class="cab-tab ${activeTab === 'profile' ? 'active' : ''}" data-cab-tab="profile">Профиль</button>
         <button type="button" class="cab-tab ${activeTab === 'promos' ? 'active' : ''}" data-cab-tab="promos">Продвижение и бонусы</button>
         ${canSeePro ? `<button type="button" class="cab-tab ${activeTab === 'pro' ? 'active' : ''}" data-cab-tab="pro">💼 Бизнес (PRO)</button>` : ''}
-      </div>
+      </div>` + (activeTab === 'admin' && isAdmin ? (() => {
+        const st = (adminData && adminData.stats) || { realRegistrations: 0, totalUsers: 0, activeAds: 0, totalDeals: 0, byProvider: { phone: 0, yandex: 0, telegram: 0 } };
+        const regs = (adminData && adminData.registrations) || [];
+        const oa = (adminData && adminData.oauth) || { liveMode: false, yandexClientId: '', telegramBotId: '', telegramBotUsername: '', yandexRedirectUri: '', domain: '' };
+        const providerBadge = (p, tgUser) => {
+          if (p === 'yandex') return `<span class="pill" style="background:#fc3f1d18;color:#fc3f1d;font-weight:700">Яндекс ID</span>`;
+          if (p === 'telegram') return `<span class="pill" style="background:#2aabee1f;color:#229ED9;font-weight:700">Telegram${tgUser ? ' @' + esc(tgUser) : ''}</span>`;
+          return `<span class="pill">По номеру</span>`;
+        };
+        return `
+      <div class="cab-pane admin-pane" style="display:flex;flex-direction:column;gap:18px;max-width:940px">
+        <div class="admin-stats-grid">
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Реальных регистраций</div>
+            <div class="admin-stat-num">${st.realRegistrations}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Через Яндекс ID</div>
+            <div class="admin-stat-num">${st.byProvider.yandex || 0}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">Через Telegram</div>
+            <div class="admin-stat-num">${st.byProvider.telegram || 0}</div>
+          </div>
+          <div class="card card-pad admin-stat-card">
+            <div class="small muted">По номеру и паролю</div>
+            <div class="admin-stat-num">${st.byProvider.phone || 0}</div>
+          </div>
+        </div>
+
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <div class="card-title" style="margin:0">Реальные регистрации клиентов</div>
+              <div class="small muted">Все новые аккаунты, созданные клиентами через Яндекс ID, Telegram или форму регистрации</div>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-admin-refresh">↻ Обновить</button>
+          </div>
+
+          ${regs.length === 0 ? `
+            <div style="padding:18px 14px;border-radius:12px;background:var(--bg2);text-align:center" class="small muted">
+              Пока нет новых клиентских регистраций. Зарегистрируйте нового клиента на странице <a href="/auth" data-link style="color:var(--primary);text-decoration:underline">Вход и регистрация</a> — запись сразу появится здесь.
+            </div>
+          ` : `
+            <div class="admin-regs-list">
+              ${regs.map((r) => `
+                <div class="admin-reg-item">
+                  <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                      <b>${esc(r.name)}</b>
+                      ${providerBadge(r.authProvider, r.telegramUsername)}
+                    </div>
+                    <div class="small muted" style="word-break:break-word">
+                      ${esc(r.phone)} · ${esc(r.city || '—')} · объявлений: ${r.adsCount || 0}
+                    </div>
+                  </div>
+                  <div class="small muted" style="flex-shrink:0">${esc(UI.fmtDate ? UI.fmtDate(r.createdAt) : new Date(r.createdAt).toLocaleString('ru-RU'))}</div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+
+        <form id="admin-oauth-form" class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <div class="card-title" style="margin:0">Боевая (реальная) регистрация OAuth 2.0 — Яндекс ID и Telegram</div>
+              <div class="small muted">Настройки видны только администратору — обычным клиентам технические окна и ключи не показываются</div>
+            </div>
+            <span class="pill ${oa.liveMode ? 'green' : ''}">${oa.liveMode ? 'Боевой OAuth включён' : 'Клиентский демо-режим'}</span>
+          </div>
+
+          <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--bg2);border:1px solid var(--border);cursor:pointer;font-size:13.5px;line-height:1.45">
+            <input type="checkbox" name="liveMode" id="adm-live-mode" style="margin-top:3px;flex-shrink:0" ${oa.liveMode ? 'checked' : ''}/>
+            <span><b>Включить боевой редирект на шлюзы Яндекс ID и Telegram для всех клиентов.</b><br/><span class="small muted">Когда выключено — для любого нового клиента работает чистая клиентская демо-регистрация без технических окон и без вставок.</span></span>
+          </label>
+
+          <div class="row">
+            <div class="card card-pad" style="padding:13px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
+              <b>1. Яндекс ID (oauth.yandex.ru)</b>
+              <div class="small muted">Callback URI для <code>oauth.yandex.ru/client/new</code>:</div>
+              <code style="display:block;padding:6px 8px;font-size:12px;word-break:break-all">${esc(oa.yandexRedirectUri || '')}</code>
+              <div class="field">
+                <label for="adm-ya-cid">YANDEX_CLIENT_ID</label>
+                <input class="input" id="adm-ya-cid" name="yandexClientId" placeholder="Client ID приложения Яндекса" value="${esc(oa.yandexClientId || '')}"/>
+              </div>
+              <div class="field">
+                <label for="adm-ya-sec">YANDEX_CLIENT_SECRET (для сервера)</label>
+                <input class="input" id="adm-ya-sec" name="yandexClientSecret" type="password" placeholder="${oa.hasYandexSecret ? '•••••••• (сохранён)' : 'Client Secret (необязательно для статики)'}"/>
+              </div>
+              <button type="button" class="btn btn-sm btn-auth-yandex" id="btn-adm-test-yandex">
+                <span class="auth-provider-ico yandex" aria-hidden="true">Я</span>
+                <span>Проверить реальный вход Яндекс ID</span>
+              </button>
+            </div>
+
+            <div class="card card-pad" style="padding:13px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
+              <b>2. Telegram (oauth.telegram.org)</b>
+              <div class="small muted">Домен для <code>@BotFather</code> → <code>/setdomain</code>:</div>
+              <code style="display:block;padding:6px 8px;font-size:12px;word-break:break-all">${esc(oa.domain || '')}</code>
+              <div class="field">
+                <label for="adm-tg-id">Числовой Bot ID (цифры до «:»)</label>
+                <input class="input" id="adm-tg-id" name="telegramBotId" inputmode="numeric" placeholder="Например: 7123456789" value="${esc(oa.telegramBotId || '')}"/>
+              </div>
+              <div class="field">
+                <label for="adm-tg-user">Username бота и TG_BOT_TOKEN</label>
+                <input class="input" id="adm-tg-user" name="telegramBotUsername" placeholder="Username бота без @" value="${esc(oa.telegramBotUsername || '')}"/>
+              </div>
+              <div class="field">
+                <input class="input" id="adm-tg-tok" name="tgBotToken" type="password" placeholder="${oa.hasTgToken ? '•••••••• (TG_BOT_TOKEN сохранён)' : 'TG_BOT_TOKEN (для сервера)'}"/>
+              </div>
+              <button type="button" class="btn btn-sm btn-auth-telegram" id="btn-adm-test-telegram">
+                <span class="auth-provider-ico telegram" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
+                </span>
+                <span>Проверить реальный вход Telegram</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">Сохранить настройки авторизации</button>
+          </div>
+        </form>
+      </div>`;
+      })() : '') + `
 
       ${activeTab === 'profile' ? `
       <div class="cab-pane">
@@ -1093,13 +1225,12 @@
   /* ---------------- вход / регистрация (реальный Сбер ID OIDC + Яндекс ID OAuth 2.0) ---------------- */
   function auth(state) {
     const meta = state.meta || {};
-    const demo = meta.demo || { phone: '+79990000001', password: 'demo1234' };
     return `
     <div class="container auth-shell">
       <div class="card card-pad auth-main-card">
         <div style="text-align:center;margin-bottom:4px">
           <div class="page-title" style="font-size:24px;margin-bottom:4px">Вход и регистрация</div>
-          <div class="muted small">Быстрый вход через Яндекс ID, Telegram или по номеру с паролем</div>
+          <div class="muted small">Войдите через Яндекс ID, Telegram или по номеру телефона</div>
         </div>
 
         <div id="auth-error-banner" class="auth-alert-err" hidden></div>
@@ -1130,10 +1261,6 @@
           <div class="field">${label('Телефон', 'login-phone')}<input class="input auth-phone-mask" name="phone" id="login-phone" placeholder="+7 (999) 000-00-00" autocomplete="tel" required/></div>
           <div class="field">${label('Пароль', 'login-password')}<input class="input" name="password" id="login-password" type="password" placeholder="Введите пароль" autocomplete="current-password" required/></div>
           <button class="btn btn-primary" type="submit">Войти</button>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-link-muted small" id="fill-demo-login" data-demo-phone="${esc(demo.phone)}" data-demo-pass="${esc(demo.password)}">Подставить демо-вход</button>
-            <button type="button" class="btn-link-muted small" data-open-oauth-setup>⚙️ Настройка Яндекс ID и Telegram</button>
-          </div>
         </form>
 
         <form id="register-form" class="auth-subform" hidden>
@@ -1144,23 +1271,17 @@
           </div>
           <div class="row">
             <div class="field">${label('Пароль', 'reg-password')}<input class="input" name="password" id="reg-password" type="password" placeholder="Минимум 6 символов" autocomplete="new-password" required/></div>
-            <div class="field">${label('Город или посёлок', 'reg-city')}<input class="input" name="city" id="reg-city" list="ru-places-reg" placeholder="Город, посёлок или село" value="Москва"/>${ruPlacesDatalist(meta, 'ru-places-reg')}</div>
+            <div class="field">${label('Город или посёлок', 'reg-city')}<input class="input" name="city" id="reg-city" list="ru-places-reg" placeholder="Ваш город или посёлок" value=""/>${ruPlacesDatalist(meta, 'ru-places-reg')}</div>
           </div>
           <label style="display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.45;cursor:pointer">
             <input type="checkbox" name="consent" id="reg-consent" style="margin-top:3px;flex-shrink:0" required/>
             <span>Даю согласие на обработку персональных данных согласно <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политике конфиденциальности</a> (152-ФЗ).</span>
           </label>
-          <button class="btn btn-primary" id="reg-submit-btn" type="submit">Создать аккаунт</button>
-          <button type="button" class="btn btn-auth-telegram" id="btn-reg-telegram">
-            <span class="auth-provider-ico telegram" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
-            </span>
-            <span>Или подтвердить и войти через Telegram</span>
-          </button>
+          <button class="btn btn-primary" id="reg-submit-btn" type="submit">Зарегистрироваться</button>
         </form>
 
         <div class="small muted" style="text-align:center;font-size:11.5px;line-height:1.45;padding-top:4px;border-top:1px solid var(--border)">
-          Продолжая вход через Яндекс ID или Telegram, вы принимаете <a href="#" data-open-offer style="color:var(--primary)">Оферту</a> и <a href="#" data-open-privacy style="color:var(--primary)">Политику ПДн (152-ФЗ)</a>.
+          Продолжая вход или регистрацию, вы принимаете <a href="#" data-open-offer style="color:var(--primary)">Оферту</a> и <a href="#" data-open-privacy style="color:var(--primary)">Политику ПДн (152-ФЗ)</a>.
         </div>
       </div>
     </div>`;
