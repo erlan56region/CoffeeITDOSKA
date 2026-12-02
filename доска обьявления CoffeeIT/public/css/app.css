@@ -1698,17 +1698,99 @@ html[data-design="neon"] .tab-post .tab-plus{
   .header .btn-ai-head{display:none}
 }
 
-/* ---------------- Регистрация: Яндекс ID, Сбер ID и подтверждение номера через СберБанк ---------------- */
-.auth-providers-grid{
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:10px;
+/* ---------------- Реальная авторизация OIDC / OAuth 2.0 (Сбер ID, Яндекс ID и номер телефона) ---------------- */
+.auth-shell{
+  max-width:480px;
+  margin:10px auto 34px;
 }
-.auth-grid{
+.auth-main-card{
+  padding:26px 24px;
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+}
+.auth-alert-err{
+  padding:11px 14px;
+  border-radius:12px;
+  background:color-mix(in srgb,#ef4444 12%,var(--card));
+  border:1px solid color-mix(in srgb,#ef4444 45%,var(--border));
+  color:#dc2626;
+  font-size:13.5px;
+  line-height:1.4;
+}
+html[data-theme="dark"] .auth-alert-err{
+  color:#fca5a5;
+}
+.sber-phone-box{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:15px 16px;
+  border-radius:16px;
+  background:color-mix(in srgb,#21a038 7%,var(--bg2));
+  border:1px solid color-mix(in srgb,#21a038 28%,var(--border));
+}
+.auth-providers-stack{
   display:grid;
   grid-template-columns:1fr 1fr;
-  gap:18px;
+  gap:10px;
 }
+.auth-divider{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:600;
+}
+.auth-divider::before,
+.auth-divider::after{
+  content:"";
+  flex:1;
+  height:1px;
+  background:var(--border);
+}
+.auth-mode-tabs{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:4px;
+  padding:4px;
+  border-radius:12px;
+  background:var(--bg2);
+  border:1px solid var(--border);
+}
+.auth-mode-tab{
+  height:38px;
+  border-radius:9px;
+  font-size:13.5px;
+  font-weight:700;
+  color:var(--muted);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  transition:background-color .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.auth-mode-tab:hover{color:var(--text)}
+.auth-mode-tab.active{
+  background:var(--card);
+  color:var(--text);
+  box-shadow:0 2px 8px rgba(0,0,0,.06);
+}
+.auth-subform{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.btn-link-muted{
+  font-size:12px;
+  color:var(--muted);
+  text-decoration:underline;
+  text-underline-offset:3px;
+  padding:4px 0;
+  text-align:center;
+}
+.btn-link-muted:hover{color:var(--primary)}
+
 .btn-auth-provider{
   height:auto;
   min-height:46px;
@@ -1740,19 +1822,6 @@ html[data-design="neon"] .tab-post .tab-plus{
   border-color:#1d9032;
   color:#ffffff;
 }
-.btn-auth-sber-phone{
-  background:color-mix(in srgb,#21a038 10%,var(--card));
-  border-color:color-mix(in srgb,#21a038 38%,var(--border));
-  color:var(--text);
-  font-weight:700;
-}
-.btn-auth-sber-phone:hover{
-  border-color:#21a038;
-  color:#21a038;
-}
-html[data-theme="dark"] .btn-auth-sber-phone:hover{
-  color:#4ade80;
-}
 .auth-provider-ico{
   width:24px;height:24px;border-radius:50%;
   display:inline-flex;align-items:center;justify-content:center;
@@ -1760,7 +1829,6 @@ html[data-theme="dark"] .btn-auth-sber-phone:hover{
 }
 .auth-provider-ico.yandex{background:#fc3f1d;color:#fff}
 .auth-provider-ico.sber{background:#ffffff;color:#21a038;font-size:14px}
-.auth-provider-ico.sber-outline{background:rgba(33,160,56,.15);color:#21a038;font-size:13px}
 
 .sber-reg-bar{
   margin-top:6px;
@@ -1773,10 +1841,6 @@ html[data-theme="dark"] .btn-auth-sber-phone:hover{
   justify-content:space-between;
   gap:10px;
   flex-wrap:wrap;
-}
-.sber-reg-bar.is-verified{
-  background:color-mix(in srgb,#21a038 14%,var(--card));
-  border-color:#21a038;
 }
 .sber-reg-status{
   display:flex;
@@ -1811,17 +1875,6 @@ html[data-theme="dark"] .btn-sber-inline{
 .sber-modal-banner .auth-provider-ico.sber{
   background:#21a038;color:#fff;width:32px;height:32px;font-size:16px;
 }
-.sber-push-card{
-  padding:11px 13px;border-radius:12px;
-  background:var(--bg2);
-  border:1px dashed color-mix(in srgb,#21a038 45%,var(--border));
-}
-.sber-otp-input{
-  text-align:center;
-  font-size:22px !important;
-  font-weight:800;
-  letter-spacing:.35em;
-}
 
 /* Поддержка строгого монохромного режима для кнопок входа */
 html[data-design="mono"] .btn-auth-sber,
@@ -1835,19 +1888,31 @@ html[data-design="mono"] .auth-provider-ico.sber{
   background:var(--bg) !important;
   color:var(--text) !important;
 }
-
-@media (max-width:860px){
-  .auth-providers-grid{grid-template-columns:1fr}
-  .auth-grid{grid-template-columns:1fr}
+html[data-design="mono"] .sber-phone-box,
+html[data-design="mono"] .sber-reg-bar,
+html[data-design="mono"] .sber-modal-banner{
+  background:var(--bg2) !important;
+  border-color:var(--border) !important;
 }
+html[data-design="mono"] .btn-sber-inline{
+  color:var(--text) !important;
+  border-color:var(--border) !important;
+}
+
 @media (max-width:640px){
-  .btn-auth-provider{width:100%;justify-content:flex-start}
+  .auth-shell{margin:4px auto 24px}
+  .auth-main-card{padding:18px 15px;gap:14px}
+  .sber-phone-box{padding:13px 12px}
+  .auth-providers-stack{grid-template-columns:1fr}
+  .btn-auth-provider{width:100%;justify-content:center}
   .sber-reg-bar{flex-direction:column;align-items:stretch}
-  .sber-reg-bar .btn-sber-inline{width:100%}
+  .sber-reg-bar .btn-sber-inline{width:100%;min-height:42px}
+  .auth-mode-tab{height:42px;font-size:13.5px}
+  #sber-phone-oidc-form .btn,
   #login-form .btn,
   #register-form .btn{
-    white-space:normal;height:auto;min-height:44px;
-    padding-top:9px;padding-bottom:9px;line-height:1.25;text-align:center;
+    white-space:normal;height:auto;min-height:46px;
+    padding-top:10px;padding-bottom:10px;line-height:1.25;text-align:center;
   }
 }
 
