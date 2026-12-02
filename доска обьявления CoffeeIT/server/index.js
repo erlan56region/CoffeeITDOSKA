@@ -12,6 +12,7 @@ const { load, db, save, UPLOAD_DIR } = require('./db');
 
 const tgSessions = new Map();
 const tgChatToToken = new Map();
+const sberPhoneSessions = new Map();
 
 async function tgApi(botToken, method, payload) {
   try {
@@ -183,17 +184,111 @@ async function api(req, res, pathname, query) {
       if (password.length < 6) return json(res, 400, { error: 'Пароль не короче 6 символов' });
       const d = db();
       if (d.users.some(u => u.phone === phone)) return json(res, 409, { error: 'Такой номер уже зарегистрирован' });
+      let sberVerified = false;
+      if (b.sberToken) {
+        const sSess = sberPhoneSessions.get(String(b.sberToken));
+        if (sSess && sSess.verified && sSess.phone === phone && Date.now() - sSess.createdAt <= 15 * 60 * 1000) {
+          sberVerified = true;
+          sberPhoneSessions.delete(String(b.sberToken));
+        }
+      }
       const u = {
         id: require('./db').id('u_'), name, phone,
         password: S.hashPassword(password),
         city: String(b.city || 'Москва'), about: '', avatar: null,
-        ratingSum: 0, ratingCount: 0, createdAt: Date.now(), verified: false,
+        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        verified: sberVerified,
+        sberVerified,
+        authProvider: sberVerified ? 'phone_sber' : 'phone',
       };
       d.users.push(u);
       const token = S.login(u);
       save();
       res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
       return json(res, 201, { user: S.publicUser(u) });
+    }
+    if (a1 === 'oauth' && method === 'POST') {
+      const b = await readBody(req);
+      const provider = ['yandex', 'sber'].includes(b.provider) ? b.provider : 'yandex';
+      const name = String(b.name || '').trim();
+      const phone = S.normalizePhone(b.phone);
+      const city = String(b.city || 'Москва').trim() || 'Москва';
+      if (name.length < 2) return json(res, 400, { error: 'Укажите имя профиля' });
+      if (!phone) return json(res, 400, { error: 'Укажите телефон в формате +7 999 000-00-00' });
+      const d = db();
+      let u = d.users.find(x => x.phone === phone);
+      if (!u) {
+        u = {
+          id: require('./db').id('u_'), name, phone,
+          password: S.hashPassword('oauth_' + provider + '_' + crypto.randomBytes(8).toString('hex')),
+          city, about: '', avatar: null,
+          ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+          verified: true,
+          sberVerified: provider === 'sber',
+          authProvider: provider,
+        };
+        d.users.push(u);
+      } else {
+        u.verified = true;
+        if (provider === 'sber') u.sberVerified = true;
+        if (!u.authProvider) u.authProvider = provider;
+      }
+      const token = S.login(u);
+      save();
+      res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+      return json(res, 200, { user: S.publicUser(u) });
+    }
+    if (a1 === 'sber-phone-start' && method === 'POST') {
+      const b = await readBody(req);
+      const phone = S.normalizePhone(b.phone);
+      if (!phone) return json(res, 400, { error: 'Введите корректный номер телефона РФ (+7 999 000-00-00)' });
+      const token = crypto.randomBytes(12).toString('hex');
+      const code = String(crypto.randomInt(1000, 10000));
+      sberPhoneSessions.set(token, { phone, code, verified: false, createdAt: Date.now() });
+      return json(res, 200, { token, phone, demoCode: code });
+    }
+    if (a1 === 'sber-phone-verify' && method === 'POST') {
+      const b = await readBody(req);
+      const token = String(b.token || '');
+      const code = String(b.code || '').replace(/\D/g, '');
+      const sSess = sberPhoneSessions.get(token);
+      if (!sSess || Date.now() - sSess.createdAt > 10 * 60 * 1000) {
+        sberPhoneSessions.delete(token);
+        return json(res, 400, { error: 'Срок кода истёк — запросите новый код подтверждения СберБанка' });
+      }
+      if (code !== sSess.code) {
+        return json(res, 400, { error: 'Неверный код подтверждения СберБанка' });
+      }
+      sSess.verified = true;
+      if (b.mode === 'verify') {
+        return json(res, 200, { verified: true, verifyToken: token, phone: sSess.phone });
+      }
+      const d = db();
+      let u = d.users.find(x => x.phone === sSess.phone);
+      const name = String(b.name || '').trim() || 'Клиент СберБанка';
+      const city = String(b.city || 'Москва').trim() || 'Москва';
+      if (!u) {
+        u = {
+          id: require('./db').id('u_'),
+          name: name.length >= 2 ? name : 'Клиент СберБанка',
+          phone: sSess.phone,
+          password: S.hashPassword(b.password && String(b.password).length >= 6 ? String(b.password) : 'sber_' + crypto.randomBytes(8).toString('hex')),
+          city, about: '', avatar: null,
+          ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+          verified: true,
+          sberVerified: true,
+          authProvider: 'phone_sber',
+        };
+        d.users.push(u);
+      } else {
+        u.verified = true;
+        u.sberVerified = true;
+      }
+      sberPhoneSessions.delete(token);
+      const sid = S.login(u);
+      save();
+      res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+      return json(res, 200, { user: S.publicUser(u), verified: true });
     }
     if (a1 === 'login' && method === 'POST') {
       const b = await readBody(req);

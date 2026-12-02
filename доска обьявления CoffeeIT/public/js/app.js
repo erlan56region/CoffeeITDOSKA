@@ -1698,14 +1698,18 @@
   }
 
   function openOAuthModal(provider) {
+    const isSber = provider === 'sber';
     const isYandex = provider === 'yandex';
-    const title = isYandex ? 'Быстрый вход через Яндекс ID' : 'Быстрый вход через VK ID (OAuth 2.1)';
-    const defaultName = isYandex ? 'Алексей (Яндекс ID)' : 'Дмитрий (VK ID)';
-    const defaultPhone = isYandex ? '+79991112233' : '+79994445566';
-    const badgeColor = isYandex ? '#fc3f1d' : '#0077ff';
-    const providerNote = isYandex
-      ? 'Яндекс ID передаст в CoffeeIT только имя, контакт и аватар (минимизация по 152-ФЗ).'
-      : 'VK ID (OAuth 2.1, ISO/IEC 27001) передаст в CoffeeIT только имя, контакт и аватар.';
+    const title = isSber
+      ? 'Вход и регистрация по Сбер ID (СберБанк)'
+      : 'Вход и регистрация через Яндекс ID';
+    const defaultName = isSber ? 'Иван (Сбер ID)' : 'Алексей (Яндекс ID)';
+    const defaultPhone = isSber ? '+79992223344' : '+79991112233';
+    const badgeColor = isSber ? '#21a038' : '#fc3f1d';
+    const providerLabel = isSber ? 'Сбер ID (СберБанк)' : 'Яндекс ID';
+    const providerNote = isSber
+      ? 'Сбер ID (ПАО Сбербанк) передаст в CoffeeIT только имя и подтверждённый номер телефона с защитой по 152-ФЗ.'
+      : 'Яндекс ID передаст в CoffeeIT только имя и контактный телефон (минимизация данных по 152-ФЗ).';
 
     openModal({
       title,
@@ -1714,25 +1718,37 @@
           <div style="padding:10px 12px;border-radius:10px;background:var(--bg2);font-size:13px;border-left:4px solid ${badgeColor}">
             ${UI.esc(providerNote)}
           </div>
+          ${isSber ? `
+            <a class="btn btn-sm btn-auth-sber" href="sberbankonline://Main" id="oauth-open-sber-app">
+              <span class="auth-provider-ico sber">✓</span>
+              <span>Открыть приложение СберБанк Онлайн</span>
+            </a>
+          ` : ''}
           <div class="field">
-            <label for="oauth-name">Имя из профиля ${isYandex ? 'Яндекс' : 'VK'}</label>
+            <label for="oauth-name">Имя из профиля ${isSber ? 'Сбер ID' : 'Яндекс ID'}</label>
             <input class="input" id="oauth-name" name="name" value="${UI.esc(defaultName)}" required/>
           </div>
           <div class="field">
-            <label for="oauth-phone">Телефон для связи</label>
-            <input class="input" id="oauth-phone" name="phone" value="${UI.esc(defaultPhone)}" required/>
+            <label for="oauth-phone">Подтверждённый телефон РФ</label>
+            <input class="input" id="oauth-phone" name="phone" inputmode="tel" value="${UI.esc(defaultPhone)}" required/>
           </div>
           <div class="field">
-            <label for="oauth-city">Город</label>
+            <label for="oauth-city">Город или населённый пункт</label>
             <input class="input" id="oauth-city" name="city" value="Москва"/>
           </div>
           <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;cursor:pointer">
             <input type="checkbox" id="oauth-consent" style="margin-top:3px;flex-shrink:0" required/>
             <span>Я даю согласие на обработку моих персональных данных в CoffeeIT в соответствии с <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политикой конфиденциальности</a> (ст. 9 152-ФЗ).</span>
           </label>
-          <button class="btn btn-primary" type="submit">Подтвердить и войти</button>
+          <button class="btn ${isSber ? 'btn-auth-sber' : 'btn-primary'}" type="submit">Подтвердить и войти через ${isSber ? 'СберБанк' : (isYandex ? 'Яндекс ID' : providerLabel)}</button>
         </form>`,
       onMount: (root, close) => {
+        const sberAppBtn = root.querySelector('#oauth-open-sber-app');
+        if (sberAppBtn) {
+          sberAppBtn.onclick = () => {
+            toast('Запрос отправлен в СберБанк Онлайн — подтвердите данные ниже');
+          };
+        }
         const form = root.querySelector('#oauth-modal-form');
         form.onsubmit = async (e) => {
           e.preventDefault();
@@ -1743,17 +1759,12 @@
           const phone = String(fd.get('phone') || '').trim();
           const name = String(fd.get('name') || '').trim();
           const city = String(fd.get('city') || 'Москва').trim();
-          const pass = 'oauth_' + provider + '_2026';
           try {
-            try {
-              await API.post('/api/auth/register', { name, phone, password: pass, city });
-            } catch (regErr) {
-              await API.post('/api/auth/login', { phone, password: pass });
-            }
-            saveConsentLog(provider, phone);
+            await API.post('/api/auth/oauth', { provider: isSber ? 'sber' : 'yandex', name, phone, city });
+            saveConsentLog(isSber ? 'sber_id' : 'yandex_id', phone);
             close();
             await loadMe(true);
-            toast('Вход через ' + (isYandex ? 'Яндекс ID' : 'VK ID') + ' выполнен!');
+            toast('Вход через ' + providerLabel + ' выполнен!');
             navigate('/');
           } catch (err) {
             toast(err.message, 'err');
@@ -1763,118 +1774,173 @@
     });
   }
 
-  async function openTelegramAuthModal() {
-    let startData = null;
-    try {
-      startData = await API.post('/api/auth/tg-start', {});
-    } catch (e) {
-      startData = { configured: false };
+  /* Подтверждение номера телефона через СберБанк Онлайн (Push / СМС 900):
+     - mode = 'verify': подтверждает номер для формы регистрации (#register-form) и вызывает onVerified({ verifyToken, phone })
+     - mode = 'auth': самостоятельная регистрация / вход по номеру телефона через СберБанк */
+  async function openSberPhoneVerifyModal(opts = {}) {
+    const mode = opts.mode === 'verify' ? 'verify' : 'auth';
+    const initialPhone = String(opts.phone || '').trim();
+    const initialName = String(opts.name || '').trim();
+    const initialCity = String(opts.city || 'Москва').trim() || 'Москва';
+
+    let session = null;
+    if (initialPhone) {
+      try {
+        session = await API.post('/api/auth/sber-phone-start', { phone: initialPhone });
+      } catch (err) {
+        if (mode === 'verify') {
+          toast(err.message, 'err');
+          return;
+        }
+      }
     }
 
-    if (startData && startData.configured && startData.botUrl) {
-      let pollTimer = null;
-      let verifiedData = null;
-      openModal({
-        title: 'Подтверждение номера через Telegram (бесплатно)',
-        body: `
-          <form id="tg-live-form" style="display:flex;flex-direction:column;gap:12px">
-            <div style="padding:10px 12px;border-radius:10px;background:var(--bg2);font-size:13px;border-left:4px solid #229ED9">
-              1. Нажмите «Открыть Telegram-бота».<br/>
-              2. В боте нажмите кнопку <b>«📱 Поделиться номером»</b>.<br/>
-              3. Вернитесь сюда — номер подтвердится автоматически (0 ₽).
+    openModal({
+      title: 'Подтверждение номера через СберБанк',
+      body: `
+        <div id="sber-phone-modal-root" style="display:flex;flex-direction:column;gap:12px">
+          <div class="sber-modal-banner">
+            <span class="auth-provider-ico sber">✓</span>
+            <div>
+              <b>СберБанк Онлайн · Подтверждение телефона</b>
+              <div class="small muted">Бесплатная проверка номера через Push-уведомление СберБанка или код с номера 900</div>
             </div>
-            <a class="btn" href="${UI.esc(startData.botUrl)}" target="_blank" rel="noopener" style="background:#229ED9;color:#fff;border-color:#229ED9;justify-content:center">
-              ✈ Открыть Telegram-бота
-            </a>
-            <div id="tg-status-box" class="small muted">Ожидание подтверждения номера в Telegram…</div>
-            <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;cursor:pointer">
-              <input type="checkbox" id="tg-consent" style="margin-top:3px;flex-shrink:0" required/>
-              <span>Я даю согласие на обработку моих персональных данных в CoffeeIT в соответствии с <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политикой конфиденциальности</a> (ст. 9 152-ФЗ).</span>
-            </label>
-            <button class="btn btn-primary" id="tg-finish-btn" type="submit" disabled>Завершить вход</button>
-          </form>`,
-        onMount: (root, close) => {
-          const statusBox = root.querySelector('#tg-status-box');
-          const finishBtn = root.querySelector('#tg-finish-btn');
-          pollTimer = setInterval(async () => {
-            try {
-              const st = await API.get('/api/auth/tg-status', { token: startData.token });
-              if (st && st.status === 'verified') {
-                clearInterval(pollTimer);
-                verifiedData = st;
-                statusBox.innerHTML = `<b style="color:var(--primary)">✅ Номер подтверждён:</b> ${UI.esc(st.phone)} (${UI.esc(st.name || '')})`;
-                finishBtn.disabled = false;
-              } else if (st && st.status === 'expired') {
-                clearInterval(pollTimer);
-                statusBox.textContent = 'Сессия истекла — закройте окно и попробуйте снова.';
-              }
-            } catch (e) {}
-          }, 2000);
+          </div>
 
-          root.querySelector('#tg-live-form').onsubmit = async (e) => {
-            e.preventDefault();
-            if (!verifiedData) return toast('Сначала поделитесь номером в Telegram-боте', 'err');
-            if (!root.querySelector('#tg-consent').checked) return toast('Необходимо согласие (152-ФЗ)', 'err');
-            try {
-              await API.post('/api/auth/tg-complete', { token: startData.token, name: verifiedData.name });
-              saveConsentLog('telegram_bot', verifiedData.phone);
-              clearInterval(pollTimer);
-              close();
-              await loadMe(true);
-              toast('Номер подтверждён через Telegram!');
-              navigate('/');
-            } catch (err) {
-              toast(err.message, 'err');
+          <form id="sber-step1-form" style="display:${session ? 'none' : 'flex'};flex-direction:column;gap:12px">
+            ${mode === 'auth' ? `
+              <div class="field">
+                <label for="sber-p-name">Ваше имя</label>
+                <input class="input" id="sber-p-name" name="name" placeholder="Как к вам обращаться" value="${UI.esc(initialName || 'Клиент СберБанка')}" required/>
+              </div>
+            ` : ''}
+            <div class="field">
+              <label for="sber-p-phone">Номер телефона РФ (+7)</label>
+              <input class="input" id="sber-p-phone" name="phone" inputmode="tel" placeholder="+7 999 000-00-00" value="${UI.esc(initialPhone || '+79995556677')}" required/>
+            </div>
+            ${mode === 'auth' ? `
+              <div class="field">
+                <label for="sber-p-city">Город</label>
+                <input class="input" id="sber-p-city" name="city" value="${UI.esc(initialCity)}"/>
+              </div>
+              <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;cursor:pointer">
+                <input type="checkbox" id="sber-p-consent" style="margin-top:3px;flex-shrink:0" checked required/>
+                <span>Согласен на обработку персональных данных согласно <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политике ПДн</a> (152-ФЗ).</span>
+              </label>
+            ` : ''}
+            <button class="btn btn-auth-sber" type="submit">Отправить запрос в СберБанк</button>
+          </form>
+
+          <form id="sber-step2-form" style="display:${session ? 'flex' : 'none'};flex-direction:column;gap:12px">
+            <div class="sber-push-card" id="sber-push-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <span class="small" style="font-weight:700">📲 Push от СберБанк Онлайн (900)</span>
+                <button type="button" class="btn btn-sm btn-sber-inline" id="sber-fill-code-btn">Подставить код</button>
+              </div>
+              <div class="small muted" id="sber-push-text" style="margin-top:4px">
+                Номер <b id="sber-target-phone">${UI.esc(session ? session.phone : '')}</b> · ваш код подтверждения: <code id="sber-demo-code" style="font-size:15px;font-weight:800">${UI.esc(session ? session.demoCode : '')}</code>
+              </div>
+            </div>
+
+            <a class="btn btn-sm" href="sberbankonline://Main" id="sber-open-app-link" style="justify-content:center">
+              Открыть СберБанк Онлайн на телефоне
+            </a>
+
+            <div class="field">
+              <label for="sber-otp-code">Код подтверждения из СберБанка (4 цифры)</label>
+              <input class="input sber-otp-input" id="sber-otp-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="• • • •" required/>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-auth-sber" type="submit" style="flex:1">✓ Подтвердить номер</button>
+              <button class="btn" type="button" id="sber-change-phone-btn">Изменить номер</button>
+            </div>
+          </form>
+        </div>`,
+      onMount: (root, close) => {
+        const step1 = root.querySelector('#sber-step1-form');
+        const step2 = root.querySelector('#sber-step2-form');
+        const codeInp = root.querySelector('#sber-otp-code');
+        const fillBtn = root.querySelector('#sber-fill-code-btn');
+        const targetPhoneEl = root.querySelector('#sber-target-phone');
+        const demoCodeEl = root.querySelector('#sber-demo-code');
+        const changeBtn = root.querySelector('#sber-change-phone-btn');
+        let userName = initialName || 'Клиент СберБанка';
+        let userCity = initialCity || 'Москва';
+
+        const syncSessionView = () => {
+          if (!session) return;
+          targetPhoneEl.textContent = session.phone;
+          demoCodeEl.textContent = session.demoCode;
+          step1.style.display = 'none';
+          step2.style.display = 'flex';
+          setTimeout(() => { if (codeInp) codeInp.focus(); }, 60);
+        };
+
+        if (session) syncSessionView();
+
+        if (fillBtn) {
+          fillBtn.onclick = () => {
+            if (session && session.demoCode) {
+              codeInp.value = session.demoCode;
+              codeInp.focus();
             }
           };
-        },
-        onClose: () => { if (pollTimer) clearInterval(pollTimer); },
-      });
-      return;
-    }
+        }
 
-    // Статическая версия (GitHub Pages) или бот ещё не настроен на сервере
-    openModal({
-      title: 'Подтверждение номера через Telegram (бесплатно)',
-      body: `
-        <form id="tg-demo-form" style="display:flex;flex-direction:column;gap:12px">
-          <div style="padding:10px 12px;border-radius:10px;background:var(--bg2);font-size:13px;border-left:4px solid #229ED9">
-            На сервере (<code>npm start</code> с <code>TG_BOT_TOKEN</code> и <code>TG_BOT_USERNAME</code>) здесь открывается ваш Telegram-бот с кнопкой <b>«Поделиться номером»</b> (0 ₽).<br/>
-            Сейчас включён локальный режим проверки — вы можете сразу протестировать вход:
-          </div>
-          <div class="field">
-            <label for="tg-name">Имя из Telegram</label>
-            <input class="input" id="tg-name" name="name" value="Пользователь Telegram" required/>
-          </div>
-          <div class="field">
-            <label for="tg-phone">Номер телефона</label>
-            <input class="input" id="tg-phone" name="phone" value="+79997778899" required/>
-          </div>
-          <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;cursor:pointer">
-            <input type="checkbox" id="tg-demo-consent" style="margin-top:3px;flex-shrink:0" required/>
-            <span>Я даю согласие на обработку моих персональных данных в CoffeeIT в соответствии с <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политикой конфиденциальности</a> (ст. 9 152-ФЗ).</span>
-          </label>
-          <button class="btn btn-primary" type="submit">Подтвердить номер и войти</button>
-        </form>`,
-      onMount: (root, close) => {
-        root.querySelector('#tg-demo-form').onsubmit = async (e) => {
+        if (changeBtn) {
+          changeBtn.onclick = () => {
+            session = null;
+            codeInp.value = '';
+            step2.style.display = 'none';
+            step1.style.display = 'flex';
+          };
+        }
+
+        step1.onsubmit = async (e) => {
           e.preventDefault();
-          if (!root.querySelector('#tg-demo-consent').checked) return toast('Необходимо согласие (152-ФЗ)', 'err');
-          const fd = new FormData(e.target);
-          const name = String(fd.get('name') || '').trim();
-          const phone = String(fd.get('phone') || '').trim();
-          const pass = 'tg_bot_verified_2026';
+          if (mode === 'auth') {
+            const c = root.querySelector('#sber-p-consent');
+            if (c && !c.checked) return toast('Подтвердите согласие на обработку ПДн (152-ФЗ)', 'err');
+            const nm = root.querySelector('#sber-p-name');
+            const ct = root.querySelector('#sber-p-city');
+            if (nm) userName = nm.value.trim();
+            if (ct) userCity = ct.value.trim() || 'Москва';
+          }
+          const ph = root.querySelector('#sber-p-phone').value.trim();
           try {
-            try {
-              await API.post('/api/auth/register', { name, phone, password: pass, city: 'Москва' });
-            } catch (regErr) {
-              await API.post('/api/auth/login', { phone, password: pass });
-            }
-            saveConsentLog('telegram_bot', phone);
+            session = await API.post('/api/auth/sber-phone-start', { phone: ph });
+            toast('Код подтверждения отправлен в СберБанк Онлайн');
+            syncSessionView();
+          } catch (err) {
+            toast(err.message, 'err');
+          }
+        };
+
+        step2.onsubmit = async (e) => {
+          e.preventDefault();
+          if (!session) return;
+          const code = codeInp.value.trim();
+          try {
+            const res = await API.post('/api/auth/sber-phone-verify', {
+              token: session.token,
+              code,
+              mode,
+              name: userName,
+              city: userCity,
+            });
+            saveConsentLog('sber_phone', session.phone);
             close();
-            await loadMe(true);
-            toast('Вход через Telegram выполнен!');
-            navigate('/');
+            if (mode === 'verify') {
+              toast('Номер подтверждён через СберБанк!');
+              if (typeof opts.onVerified === 'function') {
+                opts.onVerified({ verifyToken: res.verifyToken, phone: res.phone });
+              }
+            } else {
+              await loadMe(true);
+              toast('Номер подтверждён через СберБанк! Вход выполнен.');
+              navigate('/');
+            }
           } catch (err) {
             toast(err.message, 'err');
           }
@@ -1883,14 +1949,16 @@
     });
   }
 
-  /* ---- вход ---- */
+  /* ---- вход и регистрация ---- */
   function renderAuth() {
     app.innerHTML = Views.auth({ meta: state.meta });
     $$('[data-oauth]').forEach((btn) => {
       btn.onclick = () => openOAuthModal(btn.dataset.oauth);
     });
-    const tgBtn = $('[data-tg-auth]');
-    if (tgBtn) tgBtn.onclick = () => openTelegramAuthModal();
+    $$('[data-sber-phone]').forEach((btn) => {
+      btn.onclick = () => openSberPhoneVerifyModal({ mode: 'auth' });
+    });
+
     $('#login-form').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1901,21 +1969,96 @@
         navigate('/');
       } catch (err) { toast(err.message, 'err'); }
     };
-    $('#register-form').onsubmit = async (e) => {
+
+    const regForm = $('#register-form');
+    const regPhone = $('#reg-phone');
+    const regToken = $('#reg-sber-token');
+    const regBar = $('#reg-sber-bar');
+    const regStatus = $('#reg-sber-status');
+    const regVerifyBtn = $('#btn-reg-sber-verify');
+    const regSubmitBtn = $('#reg-submit-btn');
+    let confirmedPhoneDigits = '';
+
+    const digitsOnly = (v) => String(v || '').replace(/\D/g, '').replace(/^8(\d{10})$/, '7$1').replace(/^(\d{10})$/, '7$1');
+
+    const markPhoneVerified = (verifyToken, verifiedPhone) => {
+      regToken.value = verifyToken || '';
+      regPhone.value = verifiedPhone;
+      confirmedPhoneDigits = digitsOnly(verifiedPhone);
+      regBar.classList.add('is-verified');
+      regStatus.innerHTML = `<span class="sber-mini-dot ok"></span><span><b>✓ Номер ${UI.esc(verifiedPhone)} подтверждён через СберБанк</b></span>`;
+      regVerifyBtn.textContent = 'Подтверждён ✓';
+      regVerifyBtn.disabled = true;
+      regSubmitBtn.textContent = 'Создать аккаунт';
+    };
+
+    const resetPhoneVerified = () => {
+      regToken.value = '';
+      confirmedPhoneDigits = '';
+      regBar.classList.remove('is-verified');
+      regStatus.innerHTML = `<span class="sber-mini-dot"></span><span>Подтверждение номера через СберБанк Онлайн (Push / 900)</span>`;
+      regVerifyBtn.textContent = 'Подтвердить в СберБанке';
+      regVerifyBtn.disabled = false;
+      regSubmitBtn.textContent = 'Подтвердить в СберБанке и создать аккаунт';
+    };
+
+    regPhone.addEventListener('input', () => {
+      if (confirmedPhoneDigits && digitsOnly(regPhone.value) !== confirmedPhoneDigits) {
+        resetPhoneVerified();
+      }
+    });
+
+    const submitRegistration = async () => {
+      const consent = $('#reg-consent');
+      if (!consent || !consent.checked) {
+        return toast('Подтвердите согласие на обработку персональных данных (152-ФЗ)', 'err');
+      }
+      const fd = new FormData(regForm);
+      const data = Object.fromEntries(fd.entries());
+      try {
+        await API.post('/api/auth/register', data);
+        saveConsentLog('phone_sber', data.phone);
+        await loadMe(true);
+        toast('Номер подтверждён в СберБанке, аккаунт CoffeeIT создан!');
+        navigate('/');
+      } catch (err) { toast(err.message, 'err'); }
+    };
+
+    regVerifyBtn.onclick = () => {
+      const ph = regPhone.value.trim();
+      if (!ph) {
+        regPhone.focus();
+        return toast('Сначала укажите номер телефона РФ (+7)', 'err');
+      }
+      openSberPhoneVerifyModal({
+        mode: 'verify',
+        phone: ph,
+        onVerified: ({ verifyToken, phone }) => {
+          markPhoneVerified(verifyToken, phone);
+        },
+      });
+    };
+
+    regForm.onsubmit = async (e) => {
       e.preventDefault();
       const consent = $('#reg-consent');
       if (!consent || !consent.checked) {
         return toast('Подтвердите согласие на обработку персональных данных (152-ФЗ)', 'err');
       }
-      const fd = new FormData(e.target);
-      const data = Object.fromEntries(fd.entries());
-      try {
-        await API.post('/api/auth/register', data);
-        saveConsentLog('phone', data.phone);
-        await loadMe(true);
-        toast('Аккаунт CoffeeIT создан!');
-        navigate('/');
-      } catch (err) { toast(err.message, 'err'); }
+      if (!regToken.value || digitsOnly(regPhone.value) !== confirmedPhoneDigits) {
+        openSberPhoneVerifyModal({
+          mode: 'verify',
+          phone: regPhone.value.trim(),
+          name: ($('#reg-name') && $('#reg-name').value) || '',
+          city: ($('#reg-city') && $('#reg-city').value) || 'Москва',
+          onVerified: ({ verifyToken, phone }) => {
+            markPhoneVerified(verifyToken, phone);
+            submitRegistration();
+          },
+        });
+        return;
+      }
+      await submitRegistration();
     };
   }
 

@@ -35,6 +35,7 @@ check(/\.subcat-bar\{[\s\S]*?flex-wrap:nowrap;\s*overflow-x:auto/.test(css), 'П
 check(/\.rf-map-stage\{min-width:620px/.test(css), 'Карта РФ .rf-map-stage не имеет горизонтальной прокрутки на узком экране');
 check(/\.chat-wrap\.has-open-chat\s+\.chat-list/.test(css) && /\.chat-back-btn\{/.test(css), 'Чаты не адаптированы в однооконный режим с кнопкой назад на телефоне');
 check(/\.footer\{\s*padding-bottom:calc\(142px/.test(css), 'У футера недостаточный отступ снизу под таб-бар и плашку версии на телефоне');
+check(/\.auth-providers-grid\{/.test(css) && /\.sber-reg-bar\{/.test(css), 'Не найдены мобильные стили для входа через Яндекс ID и СберБанк');
 
 // 3. Проверка иерархии z-index (таб-бар обязан быть НИЖЕ модальных окон!)
 function lastZIndex(selectorRe) {
@@ -200,6 +201,14 @@ const renderedScreens = {
   myAds: Views.myAds(baseState),
   auth: Views.auth(baseState),
 };
+
+check(
+  renderedScreens.auth.includes('data-oauth="yandex"') &&
+  renderedScreens.auth.includes('data-oauth="sber"') &&
+  renderedScreens.auth.includes('data-sber-phone') &&
+  renderedScreens.auth.includes('btn-reg-sber-verify'),
+  'На странице /auth отсутствуют кнопки Яндекс ID, Сбер ID или подтверждения номера через СберБанк'
+);
 
 // На экране 320px внутренний контейнер с карточкой имеет ~268px ширины:
 // ни один inline min-width / width в px не должен превышать 250px!
