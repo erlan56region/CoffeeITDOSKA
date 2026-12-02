@@ -199,10 +199,10 @@ const adminUser = Object.assign({}, sampleUser, {
   isAdmin: true,
 });
 const sampleAdminOverview = {
-  stats: { realRegistrations: 2, totalUsers: 7, activeAds: 14, totalDeals: 3, byProvider: { phone: 1, yandex: 1, telegram: 0 } },
+  stats: { realRegistrations: 2, savedCabinets: 1, totalUsers: 7, activeAds: 14, totalDeals: 3, byProvider: { phone: 1, yandex: 1, telegram: 0 } },
   registrations: [
-    { id: 'u_r1', name: 'Иван Петров', phone: '+79991234567', city: 'Казань', authProvider: 'yandex', telegramUsername: null, createdAt: Date.now(), adsCount: 1 },
-    { id: 'u_r2', name: 'Анна Соколова', phone: '+79997654321', city: 'Самара', authProvider: 'telegram', telegramUsername: 'anna_s', createdAt: Date.now(), adsCount: 0 },
+    { id: 'u_r1', name: 'Иван Петров', phone: '+79991234567', city: 'Казань', about: 'Отправляю СДЭК в день заказа', sellerType: 'self_employed', inn: '770123456789', innVerified: true, shopName: 'ТехноКазань', shopHours: '10:00–20:00', hasSavedCabinet: true, isRealRegistration: true, authProvider: 'yandex', telegramUsername: null, createdAt: Date.now() - 60000, cabinetSavedAt: Date.now(), lastLoginAt: Date.now(), adsCount: 1, favoritesCount: 2, subsCount: 1, dealsCount: 1 },
+    { id: 'u_r2', name: 'Анна Соколова', phone: '+79997654321', city: 'Самара', authProvider: 'telegram', telegramUsername: 'anna_s', isRealRegistration: true, hasSavedCabinet: false, createdAt: Date.now(), adsCount: 0 },
   ],
   oauth: {
     liveMode: false,
@@ -278,11 +278,14 @@ check(
 check(
   !renderedScreens.settings_profile.includes('data-cab-tab="admin"') &&
   renderedScreens.settings_admin.includes('data-cab-tab="admin"') &&
+  renderedScreens.settings_admin.includes('id="admin-live-overview-root"') &&
+  renderedScreens.settings_admin.includes('Кабинет сохранён') &&
+  renderedScreens.settings_admin.includes('ТехноКазань') &&
   renderedScreens.settings_admin.includes('admin-regs-list') &&
   renderedScreens.settings_admin.includes('admin-oauth-form') &&
   /\.admin-stats-grid\{/.test(css) &&
   /\.admin-reg-item\{/.test(css),
-  'Проверка кабинета администратора (разграничение доступа и адаптация) не пройдена'
+  'Проверка кабинета администратора (разграничение доступа, автообновление и данные личных кабинетов) не пройдена'
 );
 check(
   appCode.includes('oauth.yandex.ru/authorize') &&

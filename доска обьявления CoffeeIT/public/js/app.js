@@ -176,6 +176,8 @@
       state.counts = {};
       state.followedSellerIds = [];
       state.searchSubSignatures = [];
+      state.adminOverview = null;
+      state.notifBundle = null;
       if (es) { es.close(); es = null; }
       setNotifUnread(0);
       setUnread(0);
@@ -573,7 +575,15 @@
           const data = JSON.parse(ev.data || '{}');
           if (typeof data.unreadCount === 'number') setNotifUnread(data.unreadCount);
           if (data.notification) triggerNativePushBanner(data.notification);
+          if (state.me && state.me.isAdmin && appPath() === '/me' && state.cabinetTab === 'admin') {
+            refreshAdminOverviewInPlace(false);
+          }
         } catch (e) {}
+      });
+      es.addEventListener('admin_update', () => {
+        if (state.me && state.me.isAdmin) {
+          refreshAdminOverviewInPlace(false);
+        }
       });
       es.onerror = () => { /* браузер сам переподключится */ };
     } catch (e) { /* окружение без SSE */ }
@@ -1965,6 +1975,48 @@
     }
   }
 
+  let adminRefreshInFlight = false;
+  async function refreshAdminOverviewInPlace(showToast = false) {
+    if (!state.me || !state.me.isAdmin || adminRefreshInFlight) return;
+    adminRefreshInFlight = true;
+    try {
+      await loadAdminOverviewIfNeeded();
+      const liveRoot = document.getElementById('admin-live-overview-root');
+      if (liveRoot && appPath() === '/me' && state.cabinetTab === 'admin' && typeof Views.adminOverviewSection === 'function') {
+        liveRoot.innerHTML = Views.adminOverviewSection(state.adminOverview);
+        bindAdminRefreshButton();
+      }
+      if (showToast) toast('Данные регистраций и кабинетов обновлены');
+    } finally {
+      adminRefreshInFlight = false;
+    }
+  }
+
+  function bindAdminRefreshButton() {
+    const refreshAdmBtn = $('#btn-admin-refresh');
+    if (refreshAdmBtn) {
+      refreshAdmBtn.onclick = () => refreshAdminOverviewInPlace(true);
+    }
+  }
+
+  let adminLiveWatchBound = false;
+  function ensureAdminLiveWatcher() {
+    if (adminLiveWatchBound) return;
+    adminLiveWatchBound = true;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && state.me && state.me.isAdmin && appPath() === '/me' && state.cabinetTab === 'admin') {
+        refreshAdminOverviewInPlace(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && state.me && state.me.isAdmin && appPath() === '/me' && state.cabinetTab === 'admin') {
+        refreshAdminOverviewInPlace(false);
+      }
+    }, 6000);
+  }
+
   async function loadNotifBundleIfNeeded() {
     if (!state.me) {
       state.notifBundle = null;
@@ -2057,15 +2109,8 @@
       };
     }
 
-    const refreshAdmBtn = $('#btn-admin-refresh');
-    if (refreshAdmBtn) {
-      refreshAdmBtn.onclick = async () => {
-        await loadAdminOverviewIfNeeded();
-        renderSettingsHtml();
-        bindSettingsView();
-        toast('Список регистраций обновлён');
-      };
-    }
+    ensureAdminLiveWatcher();
+    bindAdminRefreshButton();
 
     const adminOAuthForm = $('#admin-oauth-form');
     if (adminOAuthForm) {
