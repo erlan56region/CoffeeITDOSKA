@@ -2239,7 +2239,7 @@ html.splash-lock body{
   width:96px;
   height:96px;
   flex-shrink:0;
-  animation:coffeeitSpinRing 1.15s cubic-bezier(.4,0,.2,1) infinite;
+  animation:coffeeitSpinRing 2.4s cubic-bezier(.42,0,.58,1) infinite;
   filter:drop-shadow(0 6px 18px rgba(22,163,74,.34));
   filter:drop-shadow(0 6px 20px color-mix(in srgb, var(--primary) 40%, transparent));
   will-change:transform;
@@ -2256,7 +2256,7 @@ html.splash-lock body{
   stroke-width:9.5;
   stroke-linecap:round;
   stroke-dasharray:185 95;
-  animation:coffeeitArcBreath 1.5s ease-in-out infinite;
+  animation:coffeeitArcBreath 3s ease-in-out infinite;
 }
 .site-splash-brand{
   font-size:26px;
@@ -2292,10 +2292,10 @@ html.splash-lock body{
   background:var(--primary);
   transform-origin:left center;
   transform:scaleX(0);
-  animation:coffeeitProgress55 5.5s cubic-bezier(.25,.6,.35,1) forwards;
+  animation:coffeeitProgress55 5.7s cubic-bezier(.25,.6,.35,1) forwards;
 }
 .site-splash.is-filter-splash .site-splash-progress > span{
-  animation:coffeeitProgressFilter .68s cubic-bezier(.25,.6,.35,1) forwards;
+  animation:coffeeitProgressFilter 1.25s cubic-bezier(.25,.6,.35,1) forwards;
 }
 
 /* Встроенный индикатор Варианта 2 над сеткой при подгрузке фильтров */
@@ -2313,6 +2313,22 @@ html.splash-lock body{
 .filter-c-loader .sp-v2-svg{
   width:34px;
   height:34px;
+}
+
+/* На телефонах и сенсорных экранах вращение буквы «C» плавное и спокойное (без мелькания) */
+@media (max-width:760px), (hover:none) and (pointer:coarse){
+  .sp-v2-svg{
+    animation-duration:3.2s;
+  }
+  .sp-v2-arc{
+    animation-duration:3.8s;
+  }
+  .site-splash{
+    transition:opacity .58s cubic-bezier(.22,1,.36,1), transform .58s cubic-bezier(.22,1,.36,1), visibility .58s;
+  }
+  .site-splash.is-filter-splash .site-splash-progress > span{
+    animation-duration:1.55s;
+  }
 }
 
 @media (max-width:480px){
@@ -2341,7 +2357,7 @@ html.splash-lock body{
 }
 @keyframes coffeeitArcBreath{
   0%,100%{stroke-dasharray:190 90;stroke-dashoffset:0}
-  50%{stroke-dasharray:95 185;stroke-dashoffset:-75}
+  50%{stroke-dasharray:115 165;stroke-dashoffset:-58}
 }
 @keyframes coffeeitProgress55{
   0%{transform:scaleX(.04)}
@@ -2350,7 +2366,7 @@ html.splash-lock body{
   100%{transform:scaleX(1)}
 }
 @keyframes coffeeitProgressFilter{
-  0%{transform:scaleX(.15)}
+  0%{transform:scaleX(.12)}
   100%{transform:scaleX(1)}
 }
 
@@ -2367,6 +2383,146 @@ html[data-design="mono"] .sp-v2-svg{
 }
 html[data-design="mono"] .site-splash-progress > span{
   background:var(--text) !important;
+}
+
+/* ---------------- Персональная палитра и стиль профиля по пользователю (v1.2) ---------------- */
+/* 1. Девушка — нежная женская палитра (розовый пион, жемчуг и ягодный кварц) */
+html:not([data-design])[data-persona="female"]{
+  --bg:#fdf6fa;
+  --bg2:#f9ebf3;
+  --card:#ffffff;
+  --border:#f1d3e3;
+  --text:#2b1623;
+  --muted:#8b647b;
+  --primary:#db2777;
+  --primary-hover:#be185d;
+  --primary-soft:#fce7f3;
+  --radius:18px;
+}
+html[data-theme="dark"]:not([data-design])[data-persona="female"]{
+  --bg:#171016;
+  --bg2:#231722;
+  --card:#1e141d;
+  --border:#3d263a;
+  --text:#fdf2f8;
+  --muted:#c4a1b6;
+  --primary:#f472b6;
+  --primary-hover:#ec4899;
+  --primary-soft:rgba(244,114,182,.16);
+}
+html:not([data-design])[data-persona="female"] .logo .coin{
+  background:conic-gradient(from 210deg,#fbcfe8,#ec4899,#fdf2f8,#db2777,#fbcfe8);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.45), 0 4px 12px rgba(219,39,119,.28);
+}
+
+/* 2. Мужчина — брутальная мужская палитра (холодный титан, графит, сталь и кобальт) */
+html:not([data-design])[data-persona="male"]{
+  --bg:#eaeff5;
+  --bg2:#dce4ee;
+  --card:#f8fafc;
+  --border:#b3c1d4;
+  --text:#0f172a;
+  --muted:#475569;
+  --primary:#1d4ed8;
+  --primary-hover:#1e3a8a;
+  --primary-soft:#dbeafe;
+  --radius:10px;
+}
+html[data-theme="dark"]:not([data-design])[data-persona="male"]{
+  --bg:#0a0e15;
+  --bg2:#111824;
+  --card:#131b28;
+  --border:#26354b;
+  --text:#e2e8f0;
+  --muted:#94a3b8;
+  --primary:#3b82f6;
+  --primary-hover:#2563eb;
+  --primary-soft:rgba(59,130,246,.18);
+}
+html:not([data-design])[data-persona="male"] .logo .coin{
+  background:conic-gradient(from 210deg,#93c5fd,#1e40af,#cbd5e1,#0f172a,#93c5fd);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.32), 0 4px 12px rgba(29,78,216,.3);
+}
+html:not([data-design])[data-persona="male"] .card{
+  border-radius:14px;
+  border-width:1.5px;
+}
+
+/* Шапка и карточка профиля с персональным акцентом */
+.persona-profile-card{
+  position:relative;
+  overflow:hidden;
+  transition:background .25s ease, border-color .25s ease;
+}
+.persona-profile-card.is-female{
+  background:linear-gradient(135deg,color-mix(in srgb, #ec4899 10%, var(--card)),var(--card) 68%);
+  border-color:color-mix(in srgb, #ec4899 34%, var(--border));
+}
+.persona-profile-card.is-male{
+  background:linear-gradient(135deg,color-mix(in srgb, #1d4ed8 12%, var(--card)),var(--card) 68%);
+  border-color:color-mix(in srgb, #1d4ed8 38%, var(--border));
+}
+.persona-avatar.is-female{
+  background:linear-gradient(135deg,#f472b6,#db2777) !important;
+  color:#fff !important;
+  box-shadow:0 6px 18px rgba(219,39,119,.28);
+}
+.persona-avatar.is-male{
+  background:linear-gradient(135deg,#1e3a8a,#0f172a) !important;
+  color:#fff !important;
+  box-shadow:0 6px 18px rgba(30,58,138,.32);
+  border:1.5px solid rgba(147,197,253,.4);
+}
+.persona-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:12px;
+  font-weight:700;
+  background:var(--primary-soft);
+  color:var(--primary);
+}
+
+/* Переключатель пола / палитры при регистрации и в профиле */
+.gender-pills{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+}
+@media (min-width:520px){
+  .gender-pills{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+}
+.gender-pill-label{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  min-height:38px;
+  padding:6px 8px;
+  border-radius:11px;
+  border:1.5px solid var(--border);
+  background:var(--bg2);
+  color:var(--text);
+  font-size:12.5px;
+  font-weight:700;
+  cursor:pointer;
+  user-select:none;
+  transition:border-color .16s, background .16s, color .16s;
+}
+.gender-pill-label input{
+  position:absolute;
+  opacity:0;
+  pointer-events:none;
+}
+.gender-pill-label:has(input:checked),
+.gender-pill-label.is-checked{
+  border-color:var(--primary);
+  background:var(--primary-soft);
+  color:var(--primary);
 }
 
 
@@ -2515,7 +2671,7 @@ html[data-design="mono"] .site-splash-progress > span{
     </div>
   </div>
   <div class="container footer-version-row">
-    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 1.1 · в разработке</span>
+    <span class="site-version-badge"><span class="site-version-dot"></span>Версия 1.2 · в разработке</span>
   </div>
 </footer>
 
@@ -3081,8 +3237,9 @@ const repo = {
     if (password.length < 6) { const e = new Error('Пароль не короче 6 символов'); e.status = 400; throw e; }
     if (d.users.some(u => u.phone === phone)) { const e = new Error('Такой номер уже зарегистрирован'); e.status = 409; throw e; }
     const ts = Date.now();
+    const gender = ['auto', 'female', 'male', 'other'].includes(body.gender) ? body.gender : 'auto';
     const u = { id: this.nextId('u_'), name, phone, password: hashPass(password),
-      city: String(body.city || '').trim() || 'Москва',
+      city: String(body.city || '').trim() || 'Москва', gender,
       about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
       verified: false, isSeed: false, isRealRegistration: true, authProvider: 'phone' };
     d.users.push(u);
@@ -3096,6 +3253,7 @@ const repo = {
     const name = String((body && body.name) || '').trim();
     const phone = normalizePhone(body && body.phone);
     const city = String((body && body.city) || '').trim() || 'Москва';
+    const gender = body && ['auto', 'female', 'male', 'other'].includes(body.gender) ? body.gender : 'auto';
     const telegramUsername = String((body && body.telegramUsername) || '').replace(/^@/, '').trim();
     if (name.length < 2) { const e = new Error('Укажите ваше имя'); e.status = 400; throw e; }
     if (!phone) { const e = new Error('Укажите номер телефона в формате +7 (999) 000-00-00'); e.status = 400; throw e; }
@@ -3112,7 +3270,7 @@ const repo = {
         id: this.nextId('u_'),
         name, phone,
         password: hashPass('oauth_' + phone + '_' + ts),
-        city, about: '', avatar: null,
+        city, gender, about: '', avatar: null,
         ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
         verified: true, isSeed: false, isRealRegistration: true,
         telegramUsername: provider === 'telegram' ? telegramUsername : '',
@@ -3129,6 +3287,7 @@ const repo = {
         if (name) u.name = name;
         if (city) u.city = city;
       }
+      if (body && body.gender && ['auto', 'female', 'male', 'other'].includes(body.gender)) u.gender = body.gender;
       if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
       u.verified = true;
       u.lastLoginAt = ts;
@@ -3158,6 +3317,7 @@ const repo = {
         phone: u.phone,
         city: u.city || '—',
         about: u.about || '',
+        gender: u.gender || 'auto',
         authProvider: u.authProvider || 'phone',
         telegramUsername: u.telegramUsername || '',
         verified: !!u.verified,
@@ -3334,6 +3494,7 @@ const repo = {
     if (body.name != null) { if (String(body.name).trim().length < 2) { const e = new Error('Слишком короткое имя'); e.status = 400; throw e; } u.name = String(body.name).trim(); }
     if (body.city != null) u.city = String(body.city).slice(0, 80);
     if (body.about != null) u.about = String(body.about).slice(0, 500);
+    if (body.gender != null && ['auto', 'female', 'male', 'other'].includes(body.gender)) u.gender = body.gender;
     if (body.sellerType != null && ['private', 'self_employed', 'company'].includes(body.sellerType)) u.sellerType = body.sellerType;
     if (body.inn != null) u.inn = String(body.inn).replace(/\D/g, '').slice(0, 12);
     if (body.innVerified != null) { u.innVerified = !!body.innVerified; if (u.innVerified) u.verified = true; }
@@ -3878,7 +4039,7 @@ function photoUrl(p) {
 
 function publicUser(u) {
   if (!u) return null;
-  return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, avatar: u.avatar,
+  return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, gender: u.gender || 'auto', avatar: u.avatar,
     createdAt: u.createdAt, verified: u.verified, isAdmin: !!u.isAdmin,
     authProvider: u.authProvider || 'phone', telegramUsername: u.telegramUsername || '',
     isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,
@@ -4325,6 +4486,123 @@ if (typeof window.EventSource === 'function') {
     }
   }
 
+  const PERSONA_KEY = 'coffeeit:persona:v1';
+
+  const FEMALE_NAMES = new Set([
+    'анна','аня','анечка','анюта','мария','маша','маруся','марья','екатерина','катя','катюша',
+    'елена','лена','ольга','оля','наталья','наталия','наташа','татьяна','таня','ирина','ира',
+    'светлана','света','юлия','юля','анастасия','настя','дарья','даша','алина','полина','поля',
+    'ксения','ксюша','оксана','виктория','вика','марина','людмила','люда','галина','галя',
+    'валентина','надежда','надя','любовь','люба','вероника','ника','валерия','лера','кристина',
+    'диана','софия','софья','соня','милана','мила','камила','камилла','алиса','ева','варвара','варя',
+    'василиса','кира','маргарита','рита','инна','алла','ярослава','яна','ульяна','таисия','тая',
+    'элина','эвелина','карина','зарина','динара','айгуль','гульнара','альбина','лилия','лиля',
+    'алия','мадина','сабина','лейла','амина','нинель','адель','николь','ангелина','геля','гелена',
+    'снежана','жанна','лариса','тамара','зоя','раиса','нина','вера','лиза','елизавета','злата',
+    'арина','агата','майя','стефания','есения','дарина','регина','элмира','эльмира','роза',
+    'александрина','влада','владислава','станислава','мирослава','евгения','аннастасия',
+    'anna','maria','elena','olga','alina','daria','julia','ekaterina','victoria','polina','sofia','diana'
+  ]);
+
+  const MALE_NAMES = new Set([
+    'александр','алексей','леша','алеша','андрей','антон','артем','артемий','артур','борис','боря',
+    'вадим','валерий','василий','вася','виктор','витя','виталий','владимир','вова','володя',
+    'владислав','влад','вячеслав','слава','георгий','гоша','жора','глеб','григорий','гриша',
+    'даниил','данил','данила','даня','денис','дмитрий','дима','евгений','егор','иван','ваня',
+    'игорь','илья','кирилл','константин','костя','лев','леонид','леня','максим','макс','марат',
+    'матвей','михаил','миша','никита','николай','коля','олег','павел','паша','петр','петя',
+    'роман','рома','руслан','семен','сергей','сережа','станислав','стас','степан','степа',
+    'тимофей','тима','тимур','федор','федя','эдгар','эдуард','эдик','юрий','юра','ярослав','ярик',
+    'ерлан','арман','нурлан','азамат','дамир','рамиль','ильдар','фарид','рустам','аслан','мурат',
+    'ришат','рифат','айдар','альберт','роберт','гена','геннадий','анатолий','толя','кузьма',
+    'лука','фома','савва','добрыня','захар','макар','платон','арсений','сева','всеволод','герман',
+    'демид','марк','давид','карен','арсен','тигран','геворг','рубен','баходур','фархад','эльдар',
+    'alex','ivan','dmitry','sergey','maxim','andrey','mikhail','nikita','roman','pavel','artem','erlan'
+  ]);
+
+  const NEUTRAL_WORDS = new Set([
+    'администратор','модератор','магазин','компания','сервис','центр','доставка','склад',
+    'техномир','техно','маркет','шоп','coffeeit','пользователь','клиент','продавец','покупатель',
+    'ип','ооо','ао','саша','женя','валя'
+  ]);
+
+  function detectGenderFromName(rawName) {
+    const clean = String(rawName || '')
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[^a-zа-я\s-]/gi, ' ')
+      .trim();
+    if (!clean) return 'other';
+    const tokens = clean.split(/[\s-]+/).filter(Boolean);
+    if (!tokens.length) return 'other';
+    for (const t of tokens) {
+      if (NEUTRAL_WORDS.has(t)) return 'other';
+    }
+    // 1. Точное совпадение по словарям имён (проверяем оба первых слова на случай «Иванова Анна» / «Анна Иванова»)
+    for (const t of tokens.slice(0, 2)) {
+      if (FEMALE_NAMES.has(t)) return 'female';
+      if (MALE_NAMES.has(t)) return 'male';
+    }
+    // 2. По отчеству («-овна/-евна/-ична» vs «-ович/-евич/-ич»)
+    for (const t of tokens) {
+      if (/(овна|евна|ична|инична)$/.test(t)) return 'female';
+      if (/(ович|евич)$/.test(t)) return 'male';
+    }
+    // 3. По фамилии («-ова/-ева/-ина/-ская/-цкая» vs «-ов/-ев/-ин/-ский/-цкий»)
+    for (const t of tokens) {
+      if (t.length >= 5 && /(ова|ева|ина|ская|цкая)$/.test(t)) return 'female';
+      if (t.length >= 4 && /(ов|ев|ский|цкий)$/.test(t)) return 'male';
+    }
+    // 4. Морфологическая эвристика по первому слову (только кириллица >= 3 букв)
+    const first = tokens[0];
+    if (/^[а-я]{3,}$/.test(first)) {
+      if (/(ия|ья|на|ра|ла|та|са|ша|да|ва|га|ка|жа|за|фа|па|ма|я)$/.test(first)) return 'female';
+      if (/[бвгджзйклмнпрстфхцчшщ]$/.test(first)) return 'male';
+    }
+    return 'other';
+  }
+
+  function resolvePersona(userOrNull) {
+    if (!userOrNull || userOrNull.isAdmin) return 'other';
+    if (userOrNull.sellerType === 'company' && (!userOrNull.gender || userOrNull.gender === 'auto')) {
+      return 'other';
+    }
+    const g = String(userOrNull.gender || 'auto');
+    if (g === 'female' || g === 'male' || g === 'other') return g;
+    return detectGenderFromName(userOrNull.name);
+  }
+
+  function personaInfo(userOrKey) {
+    const key = typeof userOrKey === 'string' ? userOrKey : resolvePersona(userOrKey);
+    if (key === 'female') {
+      return { key: 'female', badge: '🌸 Женский профиль', paletteHint: 'Нежная розовая палитра', short: '🌸 Женский' };
+    }
+    if (key === 'male') {
+      return { key: 'male', badge: '⚡ Мужской профиль', paletteHint: 'Брутальная стальная палитра', short: '⚡ Мужской' };
+    }
+    return { key: 'other', badge: '🌿 Классический профиль', paletteHint: 'Фирменная изумрудная палитра', short: '🌿 Стандарт' };
+  }
+
+  function applyUserPalette(userOrKey, persist = true) {
+    const key = typeof userOrKey === 'string'
+      ? (['female', 'male', 'other'].includes(userOrKey) ? userOrKey : 'other')
+      : resolvePersona(userOrKey);
+    const html = document.documentElement;
+    if (key === 'female' || key === 'male') {
+      html.setAttribute('data-persona', key);
+    } else {
+      html.removeAttribute('data-persona');
+    }
+    if (persist) {
+      try {
+        if (key === 'female' || key === 'male') localStorage.setItem(PERSONA_KEY, key);
+        else localStorage.removeItem(PERSONA_KEY);
+      } catch (e) {}
+    }
+    requestAnimationFrame(syncMetaThemeColor);
+    return key;
+  }
+
   let themeDelegated = false;
   function initTheme() {
     let t = 'light';
@@ -4332,6 +4610,10 @@ if (typeof window.EventSource === 'function') {
       const saved = localStorage.getItem(THEME_KEY);
       if (saved === 'dark' || saved === 'light') t = saved;
       else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+      const savedPersona = localStorage.getItem(PERSONA_KEY);
+      if (savedPersona === 'female' || savedPersona === 'male') {
+        document.documentElement.setAttribute('data-persona', savedPersona);
+      }
     } catch (e) {}
     applyTheme(t, false);
     if (!themeDelegated) {
@@ -4377,7 +4659,9 @@ if (typeof window.EventSource === 'function') {
 
   window.UI = {
     esc, price, compact, timeAgo, dateTime, clock, initials, icons,
-    toast, modal, confirmDialog, initTheme, applyTheme, syncMetaThemeColor, compressImage, readFileAsDataUrl,
+    toast, modal, confirmDialog, initTheme, applyTheme, syncMetaThemeColor,
+    detectGenderFromName, resolvePersona, personaInfo, applyUserPalette,
+    compressImage, readFileAsDataUrl,
   };
 })();
 
@@ -5229,6 +5513,30 @@ if (typeof window.EventSource === 'function') {
     </div>`;
   }
 
+  function genderPickerField(curGender = 'auto', hintId = '', userObj = null) {
+    const g = ['auto', 'female', 'male', 'other'].includes(curGender) ? curGender : 'auto';
+    const pInfo = UI.personaInfo ? UI.personaInfo(userObj || g) : { badge: '', paletteHint: '' };
+    const opts = [
+      { v: 'auto', t: '✨ Авто (по имени)' },
+      { v: 'female', t: '🌸 Девушка' },
+      { v: 'male', t: '⚡ Мужчина' },
+      { v: 'other', t: '🌿 Стандарт' },
+    ];
+    return `<div class="field">
+      <label>Пол и цветовая палитра профиля</label>
+      <div class="gender-pills" role="radiogroup" aria-label="Пол и цветовая палитра">
+        ${opts.map((o) => `
+          <label class="gender-pill-label ${g === o.v ? 'is-checked' : ''}">
+            <input type="radio" name="gender" value="${o.v}" ${g === o.v ? 'checked' : ''}/>
+            <span>${o.t}</span>
+          </label>`).join('')}
+      </div>
+      <div class="small muted" ${hintId ? `id="${hintId}"` : ''} style="margin-top:4px;font-size:12px">
+        ${userObj ? `${esc(pInfo.badge)} · ${esc(pInfo.paletteHint)}` : 'Девушкам включается нежная палитра, мужчинам — брутальная стальная, остальным — классическая CoffeeIT.'}
+      </div>
+    </div>`;
+  }
+
   /* ---------------- профиль продавца ---------------- */
   function profile(state) {
     const u = state.profile;
@@ -5237,6 +5545,8 @@ if (typeof window.EventSource === 'function') {
     const isProShop = !!(u.isPro && u.shopName);
     const isSub = !!(state.isSellerSubscribed || u.subscribed);
     const subsCnt = Number(u.subscribersCount || 0);
+    const uPersona = UI.resolvePersona ? UI.resolvePersona(u) : 'other';
+    const uPersonaInfo = UI.personaInfo ? UI.personaInfo(uPersona) : { badge: '' };
     return `
     <div class="container">
       ${isProShop ? `
@@ -5263,12 +5573,13 @@ if (typeof window.EventSource === 'function') {
           ${u.about ? `<p style="margin-top:14px;font-size:14px;line-height:1.5;opacity:.92;max-width:780px">${esc(u.about)}</p>` : ''}
         </div>
       ` : `
-        <div class="card card-pad" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-          <div class="avatar lg">${esc(initials(u.name))}</div>
+        <div class="card card-pad persona-profile-card is-${esc(uPersona)}" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <div class="avatar lg persona-avatar is-${esc(uPersona)}">${esc(initials(u.name))}</div>
           <div style="flex:1;min-width:200px">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="font-size:22px;font-weight:800">${esc(u.name)}</span>
               ${u.verified ? '<span class="pill green">Телефон подтверждён</span>' : ''}
+              ${!u.isAdmin && uPersona !== 'other' ? `<span class="persona-pill">${esc(uPersonaInfo.badge)}</span>` : ''}
               ${sellerStatusBadge(u)}
             </div>
             <div class="small muted">${esc(u.city || '')} · на сайте с ${new Date(u.createdAt).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}${subsCnt ? ' · подписчиков: ' + subsCnt : ''}</div>
@@ -5308,13 +5619,21 @@ if (typeof window.EventSource === 'function') {
     const refCode = 'CIT-' + String(u.id || 'USER').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(-5);
     const isPro = !!u.isPro;
     const adminData = state.adminOverview || null;
+    const mePersona = UI.resolvePersona ? UI.resolvePersona(u) : 'other';
+    const mePersonaInfo = UI.personaInfo ? UI.personaInfo(mePersona) : { badge: '', paletteHint: '' };
 
     return `
     <div class="container">
-      <div class="page-head">
-        <div>
-          <div class="page-title">${isAdmin && activeTab === 'admin' ? 'Кабинет администратора' : 'Личный кабинет'}</div>
-          <div class="muted small">${esc(u.name)}${isAdmin ? ' · права администратора' : ' · управление профилем и объявлениями'}</div>
+      <div class="card card-pad persona-profile-card is-${esc(mePersona)}" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+          <div class="avatar lg persona-avatar is-${esc(mePersona)}">${esc(initials(u.name))}</div>
+          <div style="min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="page-title" style="margin:0;font-size:21px">${isAdmin && activeTab === 'admin' ? 'Кабинет администратора' : esc(u.name)}</span>
+              ${!isAdmin ? `<span class="persona-pill">${esc(mePersonaInfo.badge)}</span>` : ''}
+            </div>
+            <div class="muted small" style="margin-top:2px">${isAdmin ? `${esc(u.name)} · права администратора` : `${esc(mePersonaInfo.paletteHint)} · управление профилем и объявлениями`}</div>
+          </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <a class="btn btn-sm" href="/my" data-link>Мои объявления</a>
@@ -5481,6 +5800,7 @@ if (typeof window.EventSource === 'function') {
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
             <div class="card-title" style="margin:0">Основные данные</div>
             <div class="field">${label('Имя', 'p-name')}<input class="input" name="name" id="p-name" value="${esc(u.name)}" required/></div>
+            ${!isAdmin ? genderPickerField(u.gender || 'auto', 'profile-persona-hint', u) : ''}
             <div class="row">
               <div class="field">${label('Телефон (+7)', 'p-phone')}<input class="input" name="phone" id="p-phone" value="${esc(u.phone)}" required/></div>
               <div class="field">${label('Город или населённый пункт', 'p-city')}<input class="input" name="city" id="p-city" list="ru-places-profile" placeholder="Город, посёлок или село" value="${esc(u.city || '')}"/>${ruPlacesDatalist(null, 'ru-places-profile')}</div>
@@ -5737,6 +6057,7 @@ if (typeof window.EventSource === 'function') {
 
         <form id="register-form" class="auth-subform" hidden>
           <div class="field">${label('Ваше имя', 'reg-name')}<input class="input" name="name" id="reg-name" placeholder="Имя и фамилия" autocomplete="name" required/></div>
+          ${genderPickerField('auto', 'reg-persona-hint', null)}
           <div class="field">
             ${label('Номер телефона РФ', 'reg-phone')}
             <input class="input auth-phone-mask" name="phone" id="reg-phone" placeholder="+7 (999) 000-00-00" inputmode="tel" autocomplete="tel" required/>
@@ -5821,6 +6142,7 @@ if (typeof window.EventSource === 'function') {
                     <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                       <a href="/user/${esc(r.id)}" data-link style="font-weight:800;color:var(--text);text-decoration:underline;text-underline-offset:2px">${esc(r.name)}</a>
                       ${providerBadge(r.authProvider, r.telegramUsername)}
+                      ${UI.personaInfo ? `<span class="pill" style="font-weight:700">${esc(UI.personaInfo(r).short)}</span>` : ''}
                       ${r.hasSavedCabinet ? '<span class="pill green" style="font-weight:700">✓ Кабинет сохранён</span>' : ''}
                       ${r.isPro ? '<span class="pill gold" style="font-weight:700">PRO</span>' : ''}
                     </div>
@@ -5983,6 +6305,7 @@ if (typeof window.EventSource === 'function') {
       state.followedSellerIds = r.followedSellerIds || [];
       state.searchSubSignatures = r.searchSubSignatures || [];
       meLoaded = true;
+      if (UI.applyUserPalette) UI.applyUserPalette(state.me, true);
       renderUserSlot(state.counts);
       setNotifUnread(state.counts.notifications || 0);
     } catch (e) {
@@ -5991,6 +6314,7 @@ if (typeof window.EventSource === 'function') {
       state.followedSellerIds = [];
       state.searchSubSignatures = [];
       meLoaded = true;
+      if (UI.applyUserPalette) UI.applyUserPalette(null, true);
       renderUserSlot({});
       setNotifUnread(0);
     }
@@ -6012,16 +6336,18 @@ if (typeof window.EventSource === 'function') {
       return;
     }
     const c = counts || state.counts || {};
+    const mePersona = UI.resolvePersona ? UI.resolvePersona(state.me) : 'other';
+    const mePersonaInfo = UI.personaInfo ? UI.personaInfo(mePersona) : { short: '' };
     slot.innerHTML = `
       <div style="position:relative">
         <button class="icon-btn" id="user-menu-btn" title="${esc(state.me.name)}">
-          <span class="avatar" style="width:32px;height:32px;font-size:14px">${esc(UI.initials(state.me.name))}</span>
+          <span class="avatar persona-avatar is-${esc(mePersona)}" style="width:32px;height:32px;font-size:14px">${esc(UI.initials(state.me.name))}</span>
         </button>
         <div id="user-menu" class="card" hidden
              style="position:absolute;right:0;top:48px;width:230px;padding:8px;z-index:60">
           <div style="padding:8px 10px">
             <div style="font-weight:700">${esc(state.me.name)}</div>
-            <div class="small muted">${esc(state.me.phone)}</div>
+            <div class="small muted">${esc(state.me.phone)}${!state.me.isAdmin && mePersonaInfo.short ? ' · ' + esc(mePersonaInfo.short) : ''}</div>
           </div>
           <a class="side-link" href="/me" data-link>Личный кабинет</a>
           <a class="side-link" href="/me?tab=notifications" data-link>Уведомления и Push ${c.notifications ? `<span class="muted small">${c.notifications}</span>` : ''}</a>
@@ -6052,6 +6378,7 @@ if (typeof window.EventSource === 'function') {
       state.searchSubSignatures = [];
       state.adminOverview = null;
       state.notifBundle = null;
+      if (UI.applyUserPalette) UI.applyUserPalette(null, true);
       if (es) { es.close(); es = null; }
       setNotifUnread(0);
       setUnread(0);
@@ -8109,6 +8436,7 @@ if (typeof window.EventSource === 'function') {
 
     const profileForm = $('#profile-form');
     if (profileForm) {
+      bindGenderLivePreview(profileForm, '#p-name', '#profile-persona-hint');
       profileForm.onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -8122,8 +8450,9 @@ if (typeof window.EventSource === 'function') {
         try {
           const r = await API.patch('/api/me', data);
           state.me = r.user;
+          if (UI.applyUserPalette) UI.applyUserPalette(state.me, true);
           renderUserSlot(state.counts);
-          toast('Изменения сохранены');
+          toast('Профиль и персональная палитра сохранены');
           renderSettingsHtml();
           bindSettingsView();
         } catch (err) { toast(err.message, 'err'); }
@@ -8366,6 +8695,16 @@ if (typeof window.EventSource === 'function') {
             <input class="input" id="cdo-name" name="name" placeholder="Имя и фамилия" value="" autocomplete="name" required/>
           </div>
           <div class="field">
+            <label>Пол и цветовая палитра профиля</label>
+            <div class="gender-pills" role="radiogroup">
+              <label class="gender-pill-label is-checked"><input type="radio" name="gender" value="auto" checked/><span>✨ Авто</span></label>
+              <label class="gender-pill-label"><input type="radio" name="gender" value="female"/><span>🌸 Девушка</span></label>
+              <label class="gender-pill-label"><input type="radio" name="gender" value="male"/><span>⚡ Мужчина</span></label>
+              <label class="gender-pill-label"><input type="radio" name="gender" value="other"/><span>🌿 Стандарт</span></label>
+            </div>
+            <div class="small muted" id="cdo-persona-hint" style="margin-top:4px;font-size:12px">Палитра подстроится автоматически по вашему имени или выбору.</div>
+          </div>
+          <div class="field">
             <label for="cdo-phone">Номер телефона</label>
             <input class="input" id="cdo-phone" name="phone" placeholder="+7 (999) 000-00-00" value="" inputmode="tel" autocomplete="tel" required/>
           </div>
@@ -8399,6 +8738,7 @@ if (typeof window.EventSource === 'function') {
           });
         }
         const form = root.querySelector('#client-oauth-demo-form');
+        bindGenderLivePreview(form, '#cdo-name', '#cdo-persona-hint');
         form.onsubmit = async (e) => {
           e.preventDefault();
           const consent = root.querySelector('#cdo-consent');
@@ -8410,6 +8750,7 @@ if (typeof window.EventSource === 'function') {
             await API.post('/api/auth/demo-oauth', {
               provider,
               name: fd.get('name'),
+              gender: fd.get('gender') || 'auto',
               phone: fd.get('phone'),
               city: fd.get('city'),
               telegramUsername: fd.get('telegramUsername') || '',
@@ -8631,6 +8972,7 @@ if (typeof window.EventSource === 'function') {
     }
 
     if (regForm) {
+      bindGenderLivePreview(regForm, '#reg-name', '#reg-persona-hint');
       regForm.onsubmit = async (e) => {
         e.preventDefault();
         const consent = $('#reg-consent');
@@ -8643,7 +8985,8 @@ if (typeof window.EventSource === 'function') {
           await API.post('/api/auth/register', data);
           saveConsentLog('phone', data.phone);
           await loadMe(true);
-          toast('Аккаунт CoffeeIT создан!');
+          const pInfo = UI.personaInfo ? UI.personaInfo(state.me) : { paletteHint: '' };
+          toast(`Аккаунт создан · ${pInfo.paletteHint || 'Добро пожаловать в CoffeeIT!'}`);
           navigate('/');
         } catch (err) { toast(err.message, 'err'); }
       };
@@ -9608,10 +9951,48 @@ if (typeof window.EventSource === 'function') {
     } catch (e) {}
   }
 
-  /* ---------------- 10 вариантов заставки с вращающейся буквой «C» ---------------- */
-  /* ---------------- Заставка Вариант 2 (5–6 сек при первом входе + обновление при смене фильтров) ---------------- */
-  const FIRST_VISIT_SPLASH_MS = 5500;
-  const FILTER_SPLASH_MIN_MS = 650;
+  /* ---------------- Живой предпросмотр пола / палитры при вводе имени и выборе чипа ---------------- */
+  function bindGenderLivePreview(formEl, nameSel, hintSel) {
+    if (!formEl || !UI.resolvePersona) return;
+    const nameInp = formEl.querySelector(nameSel);
+    const hintEl = hintSel ? formEl.querySelector(hintSel) : null;
+    const radios = Array.from(formEl.querySelectorAll('input[name="gender"]'));
+    const syncPreview = () => {
+      const checked = radios.find((r) => r.checked);
+      const genderVal = checked ? checked.value : 'auto';
+      radios.forEach((r) => {
+        const lbl = r.closest('.gender-pill-label');
+        if (lbl) lbl.classList.toggle('is-checked', r.checked);
+      });
+      const sampleUser = {
+        name: nameInp ? nameInp.value : '',
+        gender: genderVal,
+        isAdmin: Boolean(state.me && state.me.isAdmin),
+      };
+      const resolved = UI.resolvePersona(sampleUser);
+      UI.applyUserPalette(resolved, false);
+      if (hintEl && UI.personaInfo) {
+        const info = UI.personaInfo(resolved);
+        const modeNote = genderVal === 'auto'
+          ? (nameInp && nameInp.value.trim().length >= 2 ? ' (определено по имени)' : ' (введите имя или выберите вручную)')
+          : '';
+        hintEl.textContent = `${info.badge} · ${info.paletteHint}${modeNote}`;
+      }
+    };
+    if (nameInp) nameInp.addEventListener('input', syncPreview);
+    radios.forEach((r) => r.addEventListener('change', syncPreview));
+  }
+
+  /* ---------------- Заставка Вариант 2 (5–6 сек при первом входе + плавная скорость на телефоне) ---------------- */
+  const FIRST_VISIT_SPLASH_MS = 5700;
+  function getFilterSplashMinMs() {
+    try {
+      if (window.innerWidth <= 760 || (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)) {
+        return 1550;
+      }
+    } catch (e) {}
+    return 1150;
+  }
 
   function buildSplashV2Inner(subtitleText) {
     return `<div class="site-splash-inner">
@@ -9675,11 +10056,11 @@ if (typeof window.EventSource === 'function') {
         if (activeFilterOverlay === overlay) activeFilterOverlay = null;
       }, 280);
     };
-    const failSafe = setTimeout(closeNow, 2200);
+    const failSafe = setTimeout(closeNow, 3000);
     return () => {
       clearTimeout(failSafe);
       const elapsed = Date.now() - startedAt;
-      setTimeout(closeNow, Math.max(0, FILTER_SPLASH_MIN_MS - elapsed));
+      setTimeout(closeNow, Math.max(0, getFilterSplashMinMs() - elapsed));
     };
   }
 

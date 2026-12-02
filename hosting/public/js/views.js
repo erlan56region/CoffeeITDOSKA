@@ -844,6 +844,30 @@
     </div>`;
   }
 
+  function genderPickerField(curGender = 'auto', hintId = '', userObj = null) {
+    const g = ['auto', 'female', 'male', 'other'].includes(curGender) ? curGender : 'auto';
+    const pInfo = UI.personaInfo ? UI.personaInfo(userObj || g) : { badge: '', paletteHint: '' };
+    const opts = [
+      { v: 'auto', t: '✨ Авто (по имени)' },
+      { v: 'female', t: '🌸 Девушка' },
+      { v: 'male', t: '⚡ Мужчина' },
+      { v: 'other', t: '🌿 Стандарт' },
+    ];
+    return `<div class="field">
+      <label>Пол и цветовая палитра профиля</label>
+      <div class="gender-pills" role="radiogroup" aria-label="Пол и цветовая палитра">
+        ${opts.map((o) => `
+          <label class="gender-pill-label ${g === o.v ? 'is-checked' : ''}">
+            <input type="radio" name="gender" value="${o.v}" ${g === o.v ? 'checked' : ''}/>
+            <span>${o.t}</span>
+          </label>`).join('')}
+      </div>
+      <div class="small muted" ${hintId ? `id="${hintId}"` : ''} style="margin-top:4px;font-size:12px">
+        ${userObj ? `${esc(pInfo.badge)} · ${esc(pInfo.paletteHint)}` : 'Девушкам включается нежная палитра, мужчинам — брутальная стальная, остальным — классическая CoffeeIT.'}
+      </div>
+    </div>`;
+  }
+
   /* ---------------- профиль продавца ---------------- */
   function profile(state) {
     const u = state.profile;
@@ -852,6 +876,8 @@
     const isProShop = !!(u.isPro && u.shopName);
     const isSub = !!(state.isSellerSubscribed || u.subscribed);
     const subsCnt = Number(u.subscribersCount || 0);
+    const uPersona = UI.resolvePersona ? UI.resolvePersona(u) : 'other';
+    const uPersonaInfo = UI.personaInfo ? UI.personaInfo(uPersona) : { badge: '' };
     return `
     <div class="container">
       ${isProShop ? `
@@ -878,12 +904,13 @@
           ${u.about ? `<p style="margin-top:14px;font-size:14px;line-height:1.5;opacity:.92;max-width:780px">${esc(u.about)}</p>` : ''}
         </div>
       ` : `
-        <div class="card card-pad" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-          <div class="avatar lg">${esc(initials(u.name))}</div>
+        <div class="card card-pad persona-profile-card is-${esc(uPersona)}" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <div class="avatar lg persona-avatar is-${esc(uPersona)}">${esc(initials(u.name))}</div>
           <div style="flex:1;min-width:200px">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="font-size:22px;font-weight:800">${esc(u.name)}</span>
               ${u.verified ? '<span class="pill green">Телефон подтверждён</span>' : ''}
+              ${!u.isAdmin && uPersona !== 'other' ? `<span class="persona-pill">${esc(uPersonaInfo.badge)}</span>` : ''}
               ${sellerStatusBadge(u)}
             </div>
             <div class="small muted">${esc(u.city || '')} · на сайте с ${new Date(u.createdAt).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })}${subsCnt ? ' · подписчиков: ' + subsCnt : ''}</div>
@@ -923,13 +950,21 @@
     const refCode = 'CIT-' + String(u.id || 'USER').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(-5);
     const isPro = !!u.isPro;
     const adminData = state.adminOverview || null;
+    const mePersona = UI.resolvePersona ? UI.resolvePersona(u) : 'other';
+    const mePersonaInfo = UI.personaInfo ? UI.personaInfo(mePersona) : { badge: '', paletteHint: '' };
 
     return `
     <div class="container">
-      <div class="page-head">
-        <div>
-          <div class="page-title">${isAdmin && activeTab === 'admin' ? 'Кабинет администратора' : 'Личный кабинет'}</div>
-          <div class="muted small">${esc(u.name)}${isAdmin ? ' · права администратора' : ' · управление профилем и объявлениями'}</div>
+      <div class="card card-pad persona-profile-card is-${esc(mePersona)}" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+          <div class="avatar lg persona-avatar is-${esc(mePersona)}">${esc(initials(u.name))}</div>
+          <div style="min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="page-title" style="margin:0;font-size:21px">${isAdmin && activeTab === 'admin' ? 'Кабинет администратора' : esc(u.name)}</span>
+              ${!isAdmin ? `<span class="persona-pill">${esc(mePersonaInfo.badge)}</span>` : ''}
+            </div>
+            <div class="muted small" style="margin-top:2px">${isAdmin ? `${esc(u.name)} · права администратора` : `${esc(mePersonaInfo.paletteHint)} · управление профилем и объявлениями`}</div>
+          </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <a class="btn btn-sm" href="/my" data-link>Мои объявления</a>
@@ -1096,6 +1131,7 @@
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px">
             <div class="card-title" style="margin:0">Основные данные</div>
             <div class="field">${label('Имя', 'p-name')}<input class="input" name="name" id="p-name" value="${esc(u.name)}" required/></div>
+            ${!isAdmin ? genderPickerField(u.gender || 'auto', 'profile-persona-hint', u) : ''}
             <div class="row">
               <div class="field">${label('Телефон (+7)', 'p-phone')}<input class="input" name="phone" id="p-phone" value="${esc(u.phone)}" required/></div>
               <div class="field">${label('Город или населённый пункт', 'p-city')}<input class="input" name="city" id="p-city" list="ru-places-profile" placeholder="Город, посёлок или село" value="${esc(u.city || '')}"/>${ruPlacesDatalist(null, 'ru-places-profile')}</div>
@@ -1352,6 +1388,7 @@
 
         <form id="register-form" class="auth-subform" hidden>
           <div class="field">${label('Ваше имя', 'reg-name')}<input class="input" name="name" id="reg-name" placeholder="Имя и фамилия" autocomplete="name" required/></div>
+          ${genderPickerField('auto', 'reg-persona-hint', null)}
           <div class="field">
             ${label('Номер телефона РФ', 'reg-phone')}
             <input class="input auth-phone-mask" name="phone" id="reg-phone" placeholder="+7 (999) 000-00-00" inputmode="tel" autocomplete="tel" required/>
@@ -1436,6 +1473,7 @@
                     <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                       <a href="/user/${esc(r.id)}" data-link style="font-weight:800;color:var(--text);text-decoration:underline;text-underline-offset:2px">${esc(r.name)}</a>
                       ${providerBadge(r.authProvider, r.telegramUsername)}
+                      ${UI.personaInfo ? `<span class="pill" style="font-weight:700">${esc(UI.personaInfo(r).short)}</span>` : ''}
                       ${r.hasSavedCabinet ? '<span class="pill green" style="font-weight:700">✓ Кабинет сохранён</span>' : ''}
                       ${r.isPro ? '<span class="pill gold" style="font-weight:700">PRO</span>' : ''}
                     </div>

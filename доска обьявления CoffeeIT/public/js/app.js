@@ -109,6 +109,7 @@
       state.followedSellerIds = r.followedSellerIds || [];
       state.searchSubSignatures = r.searchSubSignatures || [];
       meLoaded = true;
+      if (UI.applyUserPalette) UI.applyUserPalette(state.me, true);
       renderUserSlot(state.counts);
       setNotifUnread(state.counts.notifications || 0);
     } catch (e) {
@@ -117,6 +118,7 @@
       state.followedSellerIds = [];
       state.searchSubSignatures = [];
       meLoaded = true;
+      if (UI.applyUserPalette) UI.applyUserPalette(null, true);
       renderUserSlot({});
       setNotifUnread(0);
     }
@@ -138,16 +140,18 @@
       return;
     }
     const c = counts || state.counts || {};
+    const mePersona = UI.resolvePersona ? UI.resolvePersona(state.me) : 'other';
+    const mePersonaInfo = UI.personaInfo ? UI.personaInfo(mePersona) : { short: '' };
     slot.innerHTML = `
       <div style="position:relative">
         <button class="icon-btn" id="user-menu-btn" title="${esc(state.me.name)}">
-          <span class="avatar" style="width:32px;height:32px;font-size:14px">${esc(UI.initials(state.me.name))}</span>
+          <span class="avatar persona-avatar is-${esc(mePersona)}" style="width:32px;height:32px;font-size:14px">${esc(UI.initials(state.me.name))}</span>
         </button>
         <div id="user-menu" class="card" hidden
              style="position:absolute;right:0;top:48px;width:230px;padding:8px;z-index:60">
           <div style="padding:8px 10px">
             <div style="font-weight:700">${esc(state.me.name)}</div>
-            <div class="small muted">${esc(state.me.phone)}</div>
+            <div class="small muted">${esc(state.me.phone)}${!state.me.isAdmin && mePersonaInfo.short ? ' · ' + esc(mePersonaInfo.short) : ''}</div>
           </div>
           <a class="side-link" href="/me" data-link>Личный кабинет</a>
           <a class="side-link" href="/me?tab=notifications" data-link>Уведомления и Push ${c.notifications ? `<span class="muted small">${c.notifications}</span>` : ''}</a>
@@ -178,6 +182,7 @@
       state.searchSubSignatures = [];
       state.adminOverview = null;
       state.notifBundle = null;
+      if (UI.applyUserPalette) UI.applyUserPalette(null, true);
       if (es) { es.close(); es = null; }
       setNotifUnread(0);
       setUnread(0);
@@ -2235,6 +2240,7 @@
 
     const profileForm = $('#profile-form');
     if (profileForm) {
+      bindGenderLivePreview(profileForm, '#p-name', '#profile-persona-hint');
       profileForm.onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -2248,8 +2254,9 @@
         try {
           const r = await API.patch('/api/me', data);
           state.me = r.user;
+          if (UI.applyUserPalette) UI.applyUserPalette(state.me, true);
           renderUserSlot(state.counts);
-          toast('Изменения сохранены');
+          toast('Профиль и персональная палитра сохранены');
           renderSettingsHtml();
           bindSettingsView();
         } catch (err) { toast(err.message, 'err'); }
@@ -2492,6 +2499,16 @@
             <input class="input" id="cdo-name" name="name" placeholder="Имя и фамилия" value="" autocomplete="name" required/>
           </div>
           <div class="field">
+            <label>Пол и цветовая палитра профиля</label>
+            <div class="gender-pills" role="radiogroup">
+              <label class="gender-pill-label is-checked"><input type="radio" name="gender" value="auto" checked/><span>✨ Авто</span></label>
+              <label class="gender-pill-label"><input type="radio" name="gender" value="female"/><span>🌸 Девушка</span></label>
+              <label class="gender-pill-label"><input type="radio" name="gender" value="male"/><span>⚡ Мужчина</span></label>
+              <label class="gender-pill-label"><input type="radio" name="gender" value="other"/><span>🌿 Стандарт</span></label>
+            </div>
+            <div class="small muted" id="cdo-persona-hint" style="margin-top:4px;font-size:12px">Палитра подстроится автоматически по вашему имени или выбору.</div>
+          </div>
+          <div class="field">
             <label for="cdo-phone">Номер телефона</label>
             <input class="input" id="cdo-phone" name="phone" placeholder="+7 (999) 000-00-00" value="" inputmode="tel" autocomplete="tel" required/>
           </div>
@@ -2525,6 +2542,7 @@
           });
         }
         const form = root.querySelector('#client-oauth-demo-form');
+        bindGenderLivePreview(form, '#cdo-name', '#cdo-persona-hint');
         form.onsubmit = async (e) => {
           e.preventDefault();
           const consent = root.querySelector('#cdo-consent');
@@ -2536,6 +2554,7 @@
             await API.post('/api/auth/demo-oauth', {
               provider,
               name: fd.get('name'),
+              gender: fd.get('gender') || 'auto',
               phone: fd.get('phone'),
               city: fd.get('city'),
               telegramUsername: fd.get('telegramUsername') || '',
@@ -2757,6 +2776,7 @@
     }
 
     if (regForm) {
+      bindGenderLivePreview(regForm, '#reg-name', '#reg-persona-hint');
       regForm.onsubmit = async (e) => {
         e.preventDefault();
         const consent = $('#reg-consent');
@@ -2769,7 +2789,8 @@
           await API.post('/api/auth/register', data);
           saveConsentLog('phone', data.phone);
           await loadMe(true);
-          toast('Аккаунт CoffeeIT создан!');
+          const pInfo = UI.personaInfo ? UI.personaInfo(state.me) : { paletteHint: '' };
+          toast(`Аккаунт создан · ${pInfo.paletteHint || 'Добро пожаловать в CoffeeIT!'}`);
           navigate('/');
         } catch (err) { toast(err.message, 'err'); }
       };
@@ -3734,10 +3755,48 @@
     } catch (e) {}
   }
 
-  /* ---------------- 10 вариантов заставки с вращающейся буквой «C» ---------------- */
-  /* ---------------- Заставка Вариант 2 (5–6 сек при первом входе + обновление при смене фильтров) ---------------- */
-  const FIRST_VISIT_SPLASH_MS = 5500;
-  const FILTER_SPLASH_MIN_MS = 650;
+  /* ---------------- Живой предпросмотр пола / палитры при вводе имени и выборе чипа ---------------- */
+  function bindGenderLivePreview(formEl, nameSel, hintSel) {
+    if (!formEl || !UI.resolvePersona) return;
+    const nameInp = formEl.querySelector(nameSel);
+    const hintEl = hintSel ? formEl.querySelector(hintSel) : null;
+    const radios = Array.from(formEl.querySelectorAll('input[name="gender"]'));
+    const syncPreview = () => {
+      const checked = radios.find((r) => r.checked);
+      const genderVal = checked ? checked.value : 'auto';
+      radios.forEach((r) => {
+        const lbl = r.closest('.gender-pill-label');
+        if (lbl) lbl.classList.toggle('is-checked', r.checked);
+      });
+      const sampleUser = {
+        name: nameInp ? nameInp.value : '',
+        gender: genderVal,
+        isAdmin: Boolean(state.me && state.me.isAdmin),
+      };
+      const resolved = UI.resolvePersona(sampleUser);
+      UI.applyUserPalette(resolved, false);
+      if (hintEl && UI.personaInfo) {
+        const info = UI.personaInfo(resolved);
+        const modeNote = genderVal === 'auto'
+          ? (nameInp && nameInp.value.trim().length >= 2 ? ' (определено по имени)' : ' (введите имя или выберите вручную)')
+          : '';
+        hintEl.textContent = `${info.badge} · ${info.paletteHint}${modeNote}`;
+      }
+    };
+    if (nameInp) nameInp.addEventListener('input', syncPreview);
+    radios.forEach((r) => r.addEventListener('change', syncPreview));
+  }
+
+  /* ---------------- Заставка Вариант 2 (5–6 сек при первом входе + плавная скорость на телефоне) ---------------- */
+  const FIRST_VISIT_SPLASH_MS = 5700;
+  function getFilterSplashMinMs() {
+    try {
+      if (window.innerWidth <= 760 || (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)) {
+        return 1550;
+      }
+    } catch (e) {}
+    return 1150;
+  }
 
   function buildSplashV2Inner(subtitleText) {
     return `<div class="site-splash-inner">
@@ -3801,11 +3860,11 @@
         if (activeFilterOverlay === overlay) activeFilterOverlay = null;
       }, 280);
     };
-    const failSafe = setTimeout(closeNow, 2200);
+    const failSafe = setTimeout(closeNow, 3000);
     return () => {
       clearTimeout(failSafe);
       const elapsed = Date.now() - startedAt;
-      setTimeout(closeNow, Math.max(0, FILTER_SPLASH_MIN_MS - elapsed));
+      setTimeout(closeNow, Math.max(0, getFilterSplashMinMs() - elapsed));
     };
   }
 

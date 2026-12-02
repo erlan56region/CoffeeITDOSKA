@@ -194,6 +194,123 @@
     }
   }
 
+  const PERSONA_KEY = 'coffeeit:persona:v1';
+
+  const FEMALE_NAMES = new Set([
+    'анна','аня','анечка','анюта','мария','маша','маруся','марья','екатерина','катя','катюша',
+    'елена','лена','ольга','оля','наталья','наталия','наташа','татьяна','таня','ирина','ира',
+    'светлана','света','юлия','юля','анастасия','настя','дарья','даша','алина','полина','поля',
+    'ксения','ксюша','оксана','виктория','вика','марина','людмила','люда','галина','галя',
+    'валентина','надежда','надя','любовь','люба','вероника','ника','валерия','лера','кристина',
+    'диана','софия','софья','соня','милана','мила','камила','камилла','алиса','ева','варвара','варя',
+    'василиса','кира','маргарита','рита','инна','алла','ярослава','яна','ульяна','таисия','тая',
+    'элина','эвелина','карина','зарина','динара','айгуль','гульнара','альбина','лилия','лиля',
+    'алия','мадина','сабина','лейла','амина','нинель','адель','николь','ангелина','геля','гелена',
+    'снежана','жанна','лариса','тамара','зоя','раиса','нина','вера','лиза','елизавета','злата',
+    'арина','агата','майя','стефания','есения','дарина','регина','элмира','эльмира','роза',
+    'александрина','влада','владислава','станислава','мирослава','евгения','аннастасия',
+    'anna','maria','elena','olga','alina','daria','julia','ekaterina','victoria','polina','sofia','diana'
+  ]);
+
+  const MALE_NAMES = new Set([
+    'александр','алексей','леша','алеша','андрей','антон','артем','артемий','артур','борис','боря',
+    'вадим','валерий','василий','вася','виктор','витя','виталий','владимир','вова','володя',
+    'владислав','влад','вячеслав','слава','георгий','гоша','жора','глеб','григорий','гриша',
+    'даниил','данил','данила','даня','денис','дмитрий','дима','евгений','егор','иван','ваня',
+    'игорь','илья','кирилл','константин','костя','лев','леонид','леня','максим','макс','марат',
+    'матвей','михаил','миша','никита','николай','коля','олег','павел','паша','петр','петя',
+    'роман','рома','руслан','семен','сергей','сережа','станислав','стас','степан','степа',
+    'тимофей','тима','тимур','федор','федя','эдгар','эдуард','эдик','юрий','юра','ярослав','ярик',
+    'ерлан','арман','нурлан','азамат','дамир','рамиль','ильдар','фарид','рустам','аслан','мурат',
+    'ришат','рифат','айдар','альберт','роберт','гена','геннадий','анатолий','толя','кузьма',
+    'лука','фома','савва','добрыня','захар','макар','платон','арсений','сева','всеволод','герман',
+    'демид','марк','давид','карен','арсен','тигран','геворг','рубен','баходур','фархад','эльдар',
+    'alex','ivan','dmitry','sergey','maxim','andrey','mikhail','nikita','roman','pavel','artem','erlan'
+  ]);
+
+  const NEUTRAL_WORDS = new Set([
+    'администратор','модератор','магазин','компания','сервис','центр','доставка','склад',
+    'техномир','техно','маркет','шоп','coffeeit','пользователь','клиент','продавец','покупатель',
+    'ип','ооо','ао','саша','женя','валя'
+  ]);
+
+  function detectGenderFromName(rawName) {
+    const clean = String(rawName || '')
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[^a-zа-я\s-]/gi, ' ')
+      .trim();
+    if (!clean) return 'other';
+    const tokens = clean.split(/[\s-]+/).filter(Boolean);
+    if (!tokens.length) return 'other';
+    for (const t of tokens) {
+      if (NEUTRAL_WORDS.has(t)) return 'other';
+    }
+    // 1. Точное совпадение по словарям имён (проверяем оба первых слова на случай «Иванова Анна» / «Анна Иванова»)
+    for (const t of tokens.slice(0, 2)) {
+      if (FEMALE_NAMES.has(t)) return 'female';
+      if (MALE_NAMES.has(t)) return 'male';
+    }
+    // 2. По отчеству («-овна/-евна/-ична» vs «-ович/-евич/-ич»)
+    for (const t of tokens) {
+      if (/(овна|евна|ична|инична)$/.test(t)) return 'female';
+      if (/(ович|евич)$/.test(t)) return 'male';
+    }
+    // 3. По фамилии («-ова/-ева/-ина/-ская/-цкая» vs «-ов/-ев/-ин/-ский/-цкий»)
+    for (const t of tokens) {
+      if (t.length >= 5 && /(ова|ева|ина|ская|цкая)$/.test(t)) return 'female';
+      if (t.length >= 4 && /(ов|ев|ский|цкий)$/.test(t)) return 'male';
+    }
+    // 4. Морфологическая эвристика по первому слову (только кириллица >= 3 букв)
+    const first = tokens[0];
+    if (/^[а-я]{3,}$/.test(first)) {
+      if (/(ия|ья|на|ра|ла|та|са|ша|да|ва|га|ка|жа|за|фа|па|ма|я)$/.test(first)) return 'female';
+      if (/[бвгджзйклмнпрстфхцчшщ]$/.test(first)) return 'male';
+    }
+    return 'other';
+  }
+
+  function resolvePersona(userOrNull) {
+    if (!userOrNull || userOrNull.isAdmin) return 'other';
+    if (userOrNull.sellerType === 'company' && (!userOrNull.gender || userOrNull.gender === 'auto')) {
+      return 'other';
+    }
+    const g = String(userOrNull.gender || 'auto');
+    if (g === 'female' || g === 'male' || g === 'other') return g;
+    return detectGenderFromName(userOrNull.name);
+  }
+
+  function personaInfo(userOrKey) {
+    const key = typeof userOrKey === 'string' ? userOrKey : resolvePersona(userOrKey);
+    if (key === 'female') {
+      return { key: 'female', badge: '🌸 Женский профиль', paletteHint: 'Нежная розовая палитра', short: '🌸 Женский' };
+    }
+    if (key === 'male') {
+      return { key: 'male', badge: '⚡ Мужской профиль', paletteHint: 'Брутальная стальная палитра', short: '⚡ Мужской' };
+    }
+    return { key: 'other', badge: '🌿 Классический профиль', paletteHint: 'Фирменная изумрудная палитра', short: '🌿 Стандарт' };
+  }
+
+  function applyUserPalette(userOrKey, persist = true) {
+    const key = typeof userOrKey === 'string'
+      ? (['female', 'male', 'other'].includes(userOrKey) ? userOrKey : 'other')
+      : resolvePersona(userOrKey);
+    const html = document.documentElement;
+    if (key === 'female' || key === 'male') {
+      html.setAttribute('data-persona', key);
+    } else {
+      html.removeAttribute('data-persona');
+    }
+    if (persist) {
+      try {
+        if (key === 'female' || key === 'male') localStorage.setItem(PERSONA_KEY, key);
+        else localStorage.removeItem(PERSONA_KEY);
+      } catch (e) {}
+    }
+    requestAnimationFrame(syncMetaThemeColor);
+    return key;
+  }
+
   let themeDelegated = false;
   function initTheme() {
     let t = 'light';
@@ -201,6 +318,10 @@
       const saved = localStorage.getItem(THEME_KEY);
       if (saved === 'dark' || saved === 'light') t = saved;
       else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark';
+      const savedPersona = localStorage.getItem(PERSONA_KEY);
+      if (savedPersona === 'female' || savedPersona === 'male') {
+        document.documentElement.setAttribute('data-persona', savedPersona);
+      }
     } catch (e) {}
     applyTheme(t, false);
     if (!themeDelegated) {
@@ -246,6 +367,8 @@
 
   window.UI = {
     esc, price, compact, timeAgo, dateTime, clock, initials, icons,
-    toast, modal, confirmDialog, initTheme, applyTheme, syncMetaThemeColor, compressImage, readFileAsDataUrl,
+    toast, modal, confirmDialog, initTheme, applyTheme, syncMetaThemeColor,
+    detectGenderFromName, resolvePersona, personaInfo, applyUserPalette,
+    compressImage, readFileAsDataUrl,
   };
 })();
