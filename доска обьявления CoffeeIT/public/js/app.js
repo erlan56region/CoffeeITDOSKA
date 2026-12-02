@@ -683,6 +683,7 @@
       offset: 0,
     };
     const sig = JSON.stringify(nextFilters);
+    const isFilterChange = state.lastHomeSig !== null && state.lastHomeSig !== sig;
     state.filters = nextFilters;
     const isCurrentSearchSaved = () => (state.searchSubSignatures || []).includes(calcSearchSignature(state.filters));
 
@@ -704,13 +705,22 @@
       return;
     }
 
+    let finishFilterSplash = null;
+    if (isFilterChange) {
+      finishFilterSplash = playFilterSplash(nextFilters);
+    }
+
     app.innerHTML = Views.home(Object.assign({}, state, { ads: [], total: 0, loading: true, isCurrentSearchSaved: isCurrentSearchSaved() }));
-    const r = await API.get('/api/ads', state.filters);
-    state.ads = r.items;
-    state.total = r.total;
-    state.lastHomeSig = sig;
-    app.innerHTML = Views.home(Object.assign({}, state, { isCurrentSearchSaved: isCurrentSearchSaved() }));
-    bindHome();
+    try {
+      const r = await API.get('/api/ads', state.filters);
+      state.ads = r.items;
+      state.total = r.total;
+      state.lastHomeSig = sig;
+      app.innerHTML = Views.home(Object.assign({}, state, { isCurrentSearchSaved: isCurrentSearchSaved() }));
+      bindHome();
+    } finally {
+      if (finishFilterSplash) finishFilterSplash();
+    }
   }
 
   function bindHome() {
@@ -3501,13 +3511,6 @@
       return;
     }
 
-    const splashBtn = e.target.closest('[data-open-splashes]');
-    if (splashBtn) {
-      e.preventDefault();
-      openSplashGalleryModal();
-      return;
-    }
-
     const supBtn = e.target.closest('[data-support-project]');
     if (supBtn) {
       e.preventDefault();
@@ -3732,286 +3735,127 @@
   }
 
   /* ---------------- 10 вариантов заставки с вращающейся буквой «C» ---------------- */
-  const SPLASH_VARIANTS = [
-    {
-      id: 1,
-      title: '1. Изумрудная 3D-монета',
-      desc: 'Объёмная монета CoffeeIT крутится в 3D вокруг вертикальной оси с живым бликом.',
-      html: `<div class="site-splash-inner">
-        <div class="sp-v1-stage"><div class="sp-v1-coin"><span>C</span></div></div>
-        <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-        <div class="site-splash-sub">доска объявлений</div>
-        <div class="site-splash-bar"><span></span></div>
-      </div>`,
-    },
-    {
-      id: 2,
-      title: '2. Неоновая дуга C-спиннер',
-      desc: 'Сама буква «C» — светящаяся упругая дуга-спиннер в духе современных iOS/Telegram приложений.',
-      html: `<div class="site-splash-inner">
-        <svg class="sp-v2-svg" viewBox="0 0 100 100" aria-hidden="true">
-          <circle class="sp-v2-track" cx="50" cy="50" r="38"/>
-          <circle class="sp-v2-arc" cx="50" cy="50" r="38"/>
-        </svg>
-        <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-        <div class="site-splash-sub">загружаем витрину…</div>
-      </div>`,
-    },
-    {
-      id: 3,
-      title: '3. Буква «C» крутится прямо в слове',
-      desc: 'Крупный логотип по центру: первая буква «C» вращается на месте прямо перед «offeeIT».',
-      html: `<div class="site-splash-inner" style="gap:12px">
-        <div class="sp-v3-word">
-          <span class="sp-v3-c-badge"><span>C</span></span><span>offeeIT</span>
-        </div>
-        <div class="site-splash-sub">покупайте, продавайте, договаривайтесь</div>
-        <div class="site-splash-bar"><span></span></div>
-      </div>`,
-    },
-    {
-      id: 4,
-      title: '4. Двойная орбита со спутником',
-      desc: 'Буква «C» плавно крутится в ядре, а вокруг в противоход вращаются два орбитальных кольца.',
-      html: `<div class="site-splash-inner">
-        <div class="sp-v4-orbit">
-          <span class="sp-v4-ring1"></span>
-          <span class="sp-v4-ring2"></span>
-          <span class="sp-v4-core"><span>C</span></span>
-        </div>
-        <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-        <div class="site-splash-sub">доска объявлений РФ</div>
-      </div>`,
-    },
-    {
-      id: 5,
-      title: '5. Кофейная чашка и латте-вихрь «C»',
-      desc: 'Вид сверху на чашку эспрессо: в тёплой кофейной пенке закручивается буква «C».',
-      html: `<div class="site-splash-inner">
-        <div class="sp-v5-cup-wrap">
-          <span class="sp-v5-handle"></span>
-          <div class="sp-v5-cup"><span class="sp-v5-foam-c">C</span></div>
-        </div>
-        <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-        <div class="site-splash-sub">свежие объявления к вашему кофе</div>
-      </div>`,
-    },
-    {
-      id: 6,
-      title: '6. Строгий минимализм (пружина 90°)',
-      desc: 'Чистый контрастный квадрат со скруглением: буква «C» делает чёткие упругие повороты по 90°.',
-      html: `<div class="site-splash-inner" style="gap:10px">
-        <div class="sp-v6-squircle"><span>C</span></div>
-        <div class="site-splash-brand">CoffeeIT</div>
-        <div class="site-splash-bar"><span></span></div>
-      </div>`,
-    },
-    {
-      id: 7,
-      title: '7. Радар объявлений рядом',
-      desc: 'От вращающейся буквы «C» расходятся мягкие поисковые волны — как поиск товаров поблизости.',
-      html: `<div class="site-splash-inner">
-        <div class="sp-v7-radar">
-          <span class="sp-v7-wave"></span>
-          <span class="sp-v7-wave w2"></span>
-          <span class="sp-v7-wave w3"></span>
-          <div class="sp-v7-center"><span>C</span></div>
-        </div>
-        <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-        <div class="site-splash-sub">ищем лучшие предложения рядом…</div>
-      </div>`,
-    },
-    {
-      id: 8,
-      title: '8. IT-код в фигурных скобках { C }',
-      desc: 'Отсылка к «IT» в названии: кодовые скобки { } пульсируют вокруг вращающейся «C».',
-      html: `<div class="site-splash-inner" style="gap:10px">
-        <div class="sp-v8-code">
-          <span class="sp-v8-brace">{</span>
-          <span class="sp-v8-c"><span>C</span></span>
-          <span class="sp-v8-brace">}</span>
-        </div>
-        <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-        <div class="site-splash-sub" style="font-family:ui-monospace,monospace">CoffeeIT.start()</div>
-      </div>`,
-    },
-    {
-      id: 9,
-      title: '9. Матовое стекло и Северное сияние',
-      desc: 'Полупрозрачная стеклянная карточка поверх изумрудной авроры с крутящейся «C».',
-      html: `<div class="site-splash-inner">
-        <div class="sp-v9-wrap">
-          <span class="sp-v9-glow"></span>
-          <div class="sp-v9-card">
-            <div class="sp-v9-orb"><span>C</span></div>
-            <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-            <div class="site-splash-sub">доска объявлений</div>
-          </div>
-        </div>
-      </div>`,
-    },
-    {
-      id: 10,
-      title: '10. Часовой циферблат / Компас «C»',
-      desc: 'Круговая шкала с делениями и тактильным оборотом рельефной буквы «C» с доворотом.',
-      html: `<div class="site-splash-inner">
-        <div class="sp-v10-dial">
-          <span class="sp-v10-ticks"></span>
-          <div class="sp-v10-needle"><span>C</span></div>
-        </div>
-        <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
-        <div class="site-splash-sub">доска объявлений · загрузка</div>
-        <div class="site-splash-bar"><span></span></div>
-      </div>`,
-    },
-  ];
+  /* ---------------- Заставка Вариант 2 (5–6 сек при первом входе + обновление при смене фильтров) ---------------- */
+  const FIRST_VISIT_SPLASH_MS = 5500;
+  const FILTER_SPLASH_MIN_MS = 650;
 
-  function getSelectedSplashId() {
-    try {
-      const sp = new URLSearchParams(location.search);
-      const fromUrl = Number(sp.get('splash'));
-      if (fromUrl >= 1 && fromUrl <= 10) return fromUrl;
-      const saved = Number(localStorage.getItem('coffeeit:splash_variant:v1'));
-      if (saved >= 1 && saved <= 10) return saved;
-    } catch (e) {}
-    return 1;
+  function buildSplashV2Inner(subtitleText) {
+    return `<div class="site-splash-inner">
+      <svg class="sp-v2-svg" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="sp-v2-track" cx="50" cy="50" r="38"/>
+        <circle class="sp-v2-arc" cx="50" cy="50" r="38"/>
+      </svg>
+      <div class="site-splash-brand"><span class="site-splash-brand-c">C</span>offeeIT</div>
+      <div class="site-splash-sub">${esc(subtitleText || 'загружаем витрину…')}</div>
+      <div class="site-splash-progress" aria-hidden="true"><span></span></div>
+    </div>`;
   }
 
-  function getSplashHtmlById(id) {
-    const found = SPLASH_VARIANTS.find((v) => v.id === Number(id)) || SPLASH_VARIANTS[0];
-    return found.html;
+  function formatFilterSplashLabel(f = {}) {
+    const parts = [];
+    if (f.category) parts.push(f.sub ? `${f.category} · ${f.sub}` : f.category);
+    if (f.city) parts.push(f.city);
+    if (f.min || f.max) {
+      if (f.min && f.max) parts.push(`${f.min}–${f.max} ₽`);
+      else if (f.min) parts.push(`от ${f.min} ₽`);
+      else parts.push(`до ${f.max} ₽`);
+    }
+    if (f.deal) {
+      const dm = { meeting: 'личная встреча', delivery: 'доставка по РФ', transfer: 'перевозка' };
+      parts.push(dm[f.deal] || f.deal);
+    }
+    if (f.q) parts.push(`«${f.q}»`);
+    if (!parts.length && f.sort && f.sort !== 'new') {
+      const sm = { cheap: 'сначала дешевле', dear: 'сначала дороже', popular: 'популярные' };
+      if (sm[f.sort]) parts.push(sm[f.sort]);
+    }
+    return parts.length ? `Фильтр: ${parts.join(' · ')}` : 'Все объявления';
   }
 
-  function playSplashFullscreen(id, durationMs = 2000) {
-    const existing = document.getElementById('coffeeit-splash');
-    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+  let activeFilterOverlay = null;
+  function playFilterSplash(filtersObj) {
+    // Не перекрываем стартовую заставку первого входа, если она ещё идёт
+    const initialSplash = document.getElementById('coffeeit-splash');
+    if (initialSplash && !initialSplash.classList.contains('is-filter-splash')) {
+      return () => {};
+    }
+    if (activeFilterOverlay && activeFilterOverlay.parentNode) {
+      activeFilterOverlay.parentNode.removeChild(activeFilterOverlay);
+    }
     const overlay = document.createElement('div');
-    overlay.className = 'site-splash';
-    overlay.id = 'coffeeit-splash';
+    overlay.className = 'site-splash is-filter-splash';
     overlay.setAttribute('role', 'status');
-    overlay.innerHTML =
-      getSplashHtmlById(id) +
-      `<div style="position:fixed;bottom:24px;left:0;right:0;text-align:center;font-size:12px;color:var(--muted);z-index:3">Вариант №${Number(id)} · нажмите в любое место, чтобы закрыть раньше</div>`;
+    overlay.setAttribute('aria-live', 'polite');
+    overlay.innerHTML = buildSplashV2Inner(formatFilterSplashLabel(filtersObj));
     document.body.appendChild(overlay);
+    activeFilterOverlay = overlay;
+
+    const startedAt = Date.now();
     let closed = false;
-    const closeIt = () => {
+    const closeNow = () => {
       if (closed) return;
       closed = true;
       overlay.classList.add('is-hide');
       setTimeout(() => {
         if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      }, 380);
+        if (activeFilterOverlay === overlay) activeFilterOverlay = null;
+      }, 280);
     };
-    overlay.addEventListener('click', closeIt);
-    setTimeout(closeIt, durationMs);
-  }
-
-  function openSplashGalleryModal() {
-    const currentId = getSelectedSplashId();
-    const cardsHtml = SPLASH_VARIANTS.map(
-      (v) => `
-      <div class="splash-demo-card ${v.id === currentId ? 'is-active' : ''}" data-splash-card="${v.id}">
-        <div class="splash-demo-stage">
-          <span class="splash-demo-num">№${v.id}${v.id === currentId ? ' · активен' : ''}</span>
-          ${v.html}
-        </div>
-        <div class="splash-demo-info">
-          <div class="splash-demo-title">${v.title}</div>
-          <div class="splash-demo-desc">${v.desc}</div>
-          <div class="splash-demo-actions">
-            <button type="button" class="btn btn-sm" data-preview-splash="${v.id}">▶ На весь экран</button>
-            <button type="button" class="btn btn-sm btn-primary" data-pick-splash="${v.id}">✓ Выбрать №${v.id}</button>
-          </div>
-        </div>
-      </div>`
-    ).join('');
-
-    openModal({
-      title: '🎬 Выберите заставку первого входа (10 вариантов)',
-      body: `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <div class="small muted">Все 10 анимаций работают вживую ниже. Нажмите <b>«▶ На весь экран»</b> для проверки или <b>«✓ Выбрать №…»</b> и напишите номер понравившегося варианта в чат.</div>
-        <button type="button" class="btn btn-sm" id="splash-modal-theme-btn">🌓 Светлая / Тёмная тема</button>
-      </div>
-      <div class="splash-gallery-grid">${cardsHtml}</div>`,
-      actions: [{ label: 'Закрыть' }],
-      onMount: (root, close) => {
-        const modalEl = root.classList && root.classList.contains('modal') ? root : root.querySelector('.modal');
-        if (modalEl) modalEl.style.maxWidth = '920px';
-
-        const themeBtn = root.querySelector('#splash-modal-theme-btn');
-        if (themeBtn) {
-          themeBtn.onclick = () => {
-            const cur = document.documentElement.getAttribute('data-theme') || 'light';
-            UI.applyTheme(cur === 'dark' ? 'light' : 'dark');
-          };
-        }
-
-        root.querySelectorAll('[data-preview-splash]').forEach((btn) => {
-          btn.onclick = () => {
-            const num = Number(btn.dataset.previewSplash);
-            playSplashFullscreen(num, 2200);
-          };
-        });
-
-        root.querySelectorAll('[data-pick-splash]').forEach((btn) => {
-          btn.onclick = () => {
-            const num = Number(btn.dataset.pickSplash);
-            try {
-              localStorage.setItem('coffeeit:splash_variant:v1', String(num));
-              sessionStorage.removeItem('coffeeit:splash_seen:v1');
-            } catch (e) {}
-            close();
-            playSplashFullscreen(num, 1900);
-            setTimeout(() => {
-              toast(`✅ Включён вариант №${num}! Напишите «вариант ${num}» в чат, чтобы оставить только его.`);
-            }, 450);
-          };
-        });
-      },
-    });
+    const failSafe = setTimeout(closeNow, 2200);
+    return () => {
+      clearTimeout(failSafe);
+      const elapsed = Date.now() - startedAt;
+      setTimeout(closeNow, Math.max(0, FILTER_SPLASH_MIN_MS - elapsed));
+    };
   }
 
   let finishSplash = () => {};
   function initFirstVisitSplash() {
     const splash = document.getElementById('coffeeit-splash');
     if (!splash) return;
-    let forceFromUrl = false;
-    try {
-      const sp = new URLSearchParams(location.search);
-      forceFromUrl = sp.has('splash');
-    } catch (e) {}
-
     let alreadySeen = false;
     try {
-      alreadySeen = !forceFromUrl && sessionStorage.getItem('coffeeit:splash_seen:v1') === '1';
+      alreadySeen = sessionStorage.getItem('coffeeit:splash_seen:v2') === '1';
     } catch (e) {}
 
     if (alreadySeen) {
       splash.style.transition = 'none';
       splash.classList.add('is-hide');
       if (splash.parentNode) splash.parentNode.removeChild(splash);
+      document.documentElement.classList.remove('splash-lock');
       return;
     }
 
-    const chosenId = getSelectedSplashId();
-    splash.innerHTML = getSplashHtmlById(chosenId);
+    try { sessionStorage.setItem('coffeeit:splash_seen:v2', '1'); } catch (e) {}
+    document.documentElement.classList.add('splash-lock');
 
-    try { sessionStorage.setItem('coffeeit:splash_seen:v1', '1'); } catch (e) {}
+    const subEl = document.getElementById('coffeeit-splash-sub');
+    const step1 = setTimeout(() => {
+      if (subEl) subEl.textContent = 'подключаем категории и объявления…';
+    }, 1800);
+    const step2 = setTimeout(() => {
+      if (subEl) subEl.textContent = 'почти готово…';
+    }, 3900);
+
     const startedAt = Date.now();
     let closed = false;
     const hideNow = () => {
       if (closed) return;
       closed = true;
+      clearTimeout(step1);
+      clearTimeout(step2);
+      document.documentElement.classList.remove('splash-lock');
       splash.classList.add('is-hide');
       setTimeout(() => {
         if (splash.parentNode) splash.parentNode.removeChild(splash);
-      }, 400);
+      }, 450);
     };
-    const failSafe = setTimeout(hideNow, 2400);
+    // Страховочный таймер (~6.2 сек), чтобы заставка гарантированно длилась 5–6 сек и никогда не зависала
+    const failSafe = setTimeout(hideNow, 6200);
     finishSplash = () => {
       clearTimeout(failSafe);
       const elapsed = Date.now() - startedAt;
-      const wait = Math.max(0, 1050 - elapsed);
+      const wait = Math.max(0, FIRST_VISIT_SPLASH_MS - elapsed);
       setTimeout(hideNow, wait);
     };
   }
@@ -4050,12 +3894,6 @@
       if (retry) retry.onclick = (ev) => { ev.preventDefault(); location.reload(); };
     }
     finishSplash();
-    try {
-      const sp = new URLSearchParams(location.search);
-      if (sp.get('choose-splash') === '1') {
-        setTimeout(() => openSplashGalleryModal(), 350);
-      }
-    } catch (e) {}
     connectEvents();
   })();
 })();

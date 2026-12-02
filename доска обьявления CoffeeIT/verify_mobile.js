@@ -228,6 +228,7 @@ const sampleNotifBundle = {
 const renderedScreens = {
   home_map_and_subcats: Views.home(Object.assign({}, baseState, { ads: [sampleAdDiscounted], isCurrentSearchSaved: true })),
   home_grid_discounted: Views.home(Object.assign({}, baseState, { viewMode: 'grid', ads: [sampleAdDiscounted], isCurrentSearchSaved: true })),
+  home_loading_filtered: Views.home(Object.assign({}, baseState, { loading: true, ads: [], filters: { category: 'Электроника', city: 'Москва', q: 'iPhone' } })),
   adPage_buyer: Views.adPage(Object.assign({}, baseState, { ad: sampleAdDiscounted })),
   adPage_owner: Views.adPage(Object.assign({}, baseState, { ad: Object.assign({}, sampleAd, { isMine: true }) })),
   adForm_new: Views.adForm(baseState),
@@ -253,8 +254,17 @@ check(
   swExists &&
   html.includes('id="notif-bell-btn"') &&
   html.includes('id="coffeeit-splash"') &&
-  html.includes('site-splash-letter') &&
-  /@keyframes coffeeitSpinC/.test(css) &&
+  html.includes('class="sp-v2-svg"') &&
+  html.includes('class="sp-v2-arc"') &&
+  !html.includes('splash-picker-fab') &&
+  !html.includes('data-open-splashes') &&
+  /height:\s*100dvh/.test(css) &&
+  /@keyframes coffeeitArcBreath/.test(css) &&
+  /@keyframes coffeeitProgress55/.test(css) &&
+  appCode.includes('FIRST_VISIT_SPLASH_MS = 5500') &&
+  appCode.includes('playFilterSplash(nextFilters)') &&
+  renderedScreens.home_loading_filtered.includes('filter-c-loader') &&
+  renderedScreens.home_loading_filtered.includes('sp-v2-svg') &&
   renderedScreens.home_map_and_subcats.includes('id="save-search-btn"') &&
   renderedScreens.home_grid_discounted.includes('ad-price-old') &&
   renderedScreens.adPage_buyer.includes('ad-price-old') &&
