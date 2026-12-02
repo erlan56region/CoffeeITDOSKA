@@ -216,17 +216,28 @@ const sampleAdminOverview = {
   },
 };
 
+const sampleAdDiscounted = Object.assign({}, sampleAd, { prevPrice: 74900 });
+const sampleNotifBundle = {
+  items: [{ id: 'n1', type: 'favorite_price_drop', title: 'Цена снижена', body: 'iPhone подешевел', url: '/ad/ad1', read: false, createdAt: Date.now() }],
+  unreadCount: 1,
+  searchSubscriptions: [{ id: 'ss1', title: 'Электроника · СПб', url: '/?category=Электроника', signature: 's1' }],
+  sellerSubscriptions: [{ id: 'us1', sellerId: 'u1', seller: sampleUser }],
+  pushPrefs: store.DEFAULT_PUSH_PREFS,
+};
+
 const renderedScreens = {
-  home_map_and_subcats: Views.home(baseState),
-  adPage_buyer: Views.adPage(baseState),
+  home_map_and_subcats: Views.home(Object.assign({}, baseState, { ads: [sampleAdDiscounted], isCurrentSearchSaved: true })),
+  home_grid_discounted: Views.home(Object.assign({}, baseState, { viewMode: 'grid', ads: [sampleAdDiscounted], isCurrentSearchSaved: true })),
+  adPage_buyer: Views.adPage(Object.assign({}, baseState, { ad: sampleAdDiscounted })),
   adPage_owner: Views.adPage(Object.assign({}, baseState, { ad: Object.assign({}, sampleAd, { isMine: true }) })),
   adForm_new: Views.adForm(baseState),
   chats_open: Views.chats(baseState),
   chats_list_only: Views.chats(Object.assign({}, baseState, { chat: null })),
   deals: Views.deals(baseState),
-  favorites: Views.favorites(baseState),
-  profile: Views.profile(baseState),
+  favorites: Views.favorites(Object.assign({}, baseState, { searchSubs: sampleNotifBundle.searchSubscriptions, sellerSubs: sampleNotifBundle.sellerSubscriptions })),
+  profile: Views.profile(Object.assign({}, baseState, { profile: Object.assign({}, sampleUser, { id: 'u2' }) })),
   settings_profile: Views.settings(Object.assign({}, baseState, { cabinetTab: 'profile' })),
+  settings_notifications: Views.settings(Object.assign({}, baseState, { cabinetTab: 'notifications', notifBundle: sampleNotifBundle, browserPushPerm: 'default' })),
   settings_promos: Views.settings(Object.assign({}, baseState, { cabinetTab: 'promos' })),
   settings_pro: Views.settings(Object.assign({}, baseState, { cabinetTab: 'pro' })),
   settings_admin: Views.settings(Object.assign({}, baseState, { me: adminUser, cabinetTab: 'admin', adminOverview: sampleAdminOverview })),
@@ -236,6 +247,22 @@ const renderedScreens = {
 
 const appCode = fs.readFileSync(path.join(ROOT, 'public', 'js', 'app.js'), 'utf8');
 const serverCode = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
+const swExists = fs.existsSync(path.join(ROOT, 'public', 'sw.js'));
+
+check(
+  swExists &&
+  html.includes('id="notif-bell-btn"') &&
+  renderedScreens.home_map_and_subcats.includes('id="save-search-btn"') &&
+  renderedScreens.home_grid_discounted.includes('ad-price-old') &&
+  renderedScreens.adPage_buyer.includes('ad-price-old') &&
+  renderedScreens.adPage_buyer.includes('data-sub-seller=') &&
+  renderedScreens.profile.includes('data-sub-seller=') &&
+  renderedScreens.favorites.includes('sub-chip-item') &&
+  renderedScreens.settings_notifications.includes('id="push-prefs-form"') &&
+  /\.notif-feed-list\{/.test(css) &&
+  /\.push-pref-item\{/.test(css),
+  'Проверка системы Push-уведомлений, подписок на поиск/продавцов и снижения цен не пройдена'
+);
 
 check(
   renderedScreens.auth.includes('data-oauth="yandex"') &&

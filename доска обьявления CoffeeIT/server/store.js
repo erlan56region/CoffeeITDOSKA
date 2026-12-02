@@ -221,6 +221,113 @@ const DEAL_STATUS = {
   canceled: 'Отменена',
 };
 
+const DEFAULT_PUSH_PREFS = {
+  messages: true,
+  savedSearches: true,
+  favoriteUpdates: true,
+  sellerAds: true,
+  deals: true,
+  reviews: true,
+};
+
+function fmtRub(n) {
+  const v = Math.round(Number(n) || 0);
+  return v === 0 ? 'Бесплатно' : v.toLocaleString('ru-RU') + ' ₽';
+}
+
+function normalizeSearchFilters(raw) {
+  const f = raw || {};
+  return {
+    q: String(f.q || '').trim().slice(0, 100),
+    category: CATEGORIES.includes(f.category) ? f.category : '',
+    sub: String(f.sub || '').trim().slice(0, 80),
+    city: String(f.city || '').trim().slice(0, 80),
+    min: Number(f.min) > 0 ? Math.round(Number(f.min)) : '',
+    max: Number(f.max) > 0 ? Math.round(Number(f.max)) : '',
+    deal: ['meeting', 'delivery', 'transfer'].includes(f.deal) ? f.deal : '',
+  };
+}
+
+function searchFiltersSignature(raw) {
+  const f = normalizeSearchFilters(raw);
+  return [
+    f.q.toLowerCase(),
+    f.category,
+    f.sub,
+    f.city.toLowerCase(),
+    f.min || '',
+    f.max || '',
+    f.deal,
+  ].join('|');
+}
+
+function buildSearchSubTitle(raw) {
+  const f = normalizeSearchFilters(raw);
+  const parts = [];
+  if (f.q) parts.push(`«${f.q}»`);
+  if (f.sub) parts.push(f.sub);
+  else if (f.category) parts.push(f.category);
+  if (f.city) parts.push(f.city);
+  if (f.min && f.max) parts.push(`${fmtRub(f.min)} – ${fmtRub(f.max)}`);
+  else if (f.min) parts.push(`от ${fmtRub(f.min)}`);
+  else if (f.max) parts.push(`до ${fmtRub(f.max)}`);
+  if (f.deal === 'delivery') parts.push('с доставкой');
+  else if (f.deal === 'transfer') parts.push('с перевозкой');
+  else if (f.deal === 'meeting') parts.push('встреча');
+  return parts.length ? parts.join(' · ') : 'Все новые объявления';
+}
+
+function matchesSavedSearch(ad, rawFilters) {
+  if (!ad || ad.status !== 'active') return false;
+  const f = normalizeSearchFilters(rawFilters);
+  if (f.category && ad.category !== f.category) return false;
+  if (f.sub && (ad.subcategory || '') !== f.sub) return false;
+  if (f.city && String(ad.city || '').toLowerCase() !== f.city.toLowerCase()) return false;
+  if (f.min && Number(ad.price) < Number(f.min)) return false;
+  if (f.max && Number(ad.price) > Number(f.max)) return false;
+  if (f.deal === 'delivery' && !(ad.deals && ad.deals.delivery)) return false;
+  if (f.deal === 'transfer' && !(ad.deals && ad.deals.transfer)) return false;
+  if (f.deal === 'meeting' && !(ad.deals && ad.deals.meeting)) return false;
+  if (f.q) {
+    const hay = `${ad.title || ''} ${ad.description || ''} ${ad.city || ''} ${ad.category || ''} ${ad.subcategory || ''}`.toLowerCase();
+    if (!hay.includes(f.q.toLowerCase())) return false;
+  }
+  return true;
+}
+
+function createNotification(userId, opts) {
+  const d = db();
+  if (!Array.isArray(d.notifications)) d.notifications = [];
+  const u = d.users.find(x => x.id === userId);
+  if (!u) return null;
+  const prefs = Object.assign({}, DEFAULT_PUSH_PREFS, u.pushPrefs || {});
+  const category = opts.category || 'messages';
+  if (prefs[category] === false && !opts.force) return null;
+
+  const item = {
+    id: id('n_'),
+    userId,
+    category,
+    type: String(opts.type || 'info'),
+    title: String(opts.title || 'Уведомление CoffeeIT').slice(0, 140),
+    body: String(opts.body || '').slice(0, 260),
+    url: String(opts.url || '/'),
+    tag: String(opts.tag || ''),
+    read: false,
+    createdAt: now(),
+  };
+  d.notifications.unshift(item);
+
+  // Держим максимум 100 уведомлений на пользователя, чтобы база оставалась компактной
+  let seenForUser = 0;
+  d.notifications = d.notifications.filter((n) => {
+    if (n.userId !== userId) return true;
+    seenForUser += 1;
+    return seenForUser <= 100;
+  });
+  return item;
+}
+
 /* ---------- пароли и сессии ---------- */
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
@@ -262,6 +369,7 @@ function publicUser(u) {
     innVerified: !!u.innVerified,
     shopName: u.shopName || '',
     shopHours: u.shopHours || '',
+    pushPrefs: Object.assign({}, DEFAULT_PUSH_PREFS, u.pushPrefs || {}),
     rating: u.ratingCount ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : null,
     reviews: u.ratingCount,
   };
@@ -286,6 +394,7 @@ function adView(ad, viewerId) {
     title: ad.title,
     description: ad.description,
     price: ad.price,
+    prevPrice: ad.prevPrice || null,
     category: ad.category,
     subcategory: ad.subcategory || '',
     condition: ad.condition,
@@ -446,7 +555,8 @@ function existingPhotoPaths(raw) {
 }
 
 module.exports = {
-  CATEGORY_TREE, CATEGORIES, DEAL_TYPES, DEAL_STATUS,
+  CATEGORY_TREE, CATEGORIES, DEAL_TYPES, DEAL_STATUS, DEFAULT_PUSH_PREFS,
+  fmtRub, normalizeSearchFilters, searchFiltersSignature, buildSearchSubTitle, matchesSavedSearch, createNotification,
   hashPassword, checkPassword, login, userByToken, publicUser, normalizePhone,
   adView, searchAds, chatView, findOrCreateChat, dealView, saveDataUrl, existingPhotoPaths,
 };

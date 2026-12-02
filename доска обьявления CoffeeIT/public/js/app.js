@@ -106,13 +106,19 @@
       const r = await API.get('/api/me');
       state.me = r.user;
       state.counts = r.counts || {};
+      state.followedSellerIds = r.followedSellerIds || [];
+      state.searchSubSignatures = r.searchSubSignatures || [];
       meLoaded = true;
       renderUserSlot(state.counts);
+      setNotifUnread(state.counts.notifications || 0);
     } catch (e) {
       state.me = null;
       state.counts = {};
+      state.followedSellerIds = [];
+      state.searchSubSignatures = [];
       meLoaded = true;
       renderUserSlot({});
+      setNotifUnread(0);
     }
     return state.me;
   }
@@ -144,10 +150,11 @@
             <div class="small muted">${esc(state.me.phone)}</div>
           </div>
           <a class="side-link" href="/me" data-link>Личный кабинет</a>
+          <a class="side-link" href="/me?tab=notifications" data-link>Уведомления и Push ${c.notifications ? `<span class="muted small">${c.notifications}</span>` : ''}</a>
           <a class="side-link" href="/my" data-link>Мои объявления ${c.ads ? `<span class="muted small">${c.ads}</span>` : ''}</a>
           <a class="side-link" href="/chats" data-link>Сообщения ${c.chats ? `<span class="muted small">${c.chats}</span>` : ''}</a>
           <a class="side-link" href="/deals" data-link>Сделки ${c.deals ? `<span class="muted small">${c.deals}</span>` : ''}</a>
-          <a class="side-link" href="/favorites" data-link>Избранное ${c.favorites ? `<span class="muted small">${c.favorites}</span>` : ''}</a>
+          <a class="side-link" href="/favorites" data-link>Избранное и подписки ${c.favorites ? `<span class="muted small">${c.favorites}</span>` : ''}</a>
           <a class="side-link" href="/user/${esc(state.me.id)}" data-link>Публичный профиль</a>
           <a class="side-link" href="/new" data-link>+ Разместить</a>
           <button class="side-link" id="logout-btn" style="width:100%;color:var(--red)">Выйти</button>
@@ -167,14 +174,386 @@
       await API.post('/api/auth/logout');
       state.me = null;
       state.counts = {};
+      state.followedSellerIds = [];
+      state.searchSubSignatures = [];
       if (es) { es.close(); es = null; }
+      setNotifUnread(0);
+      setUnread(0);
       toast('Вы вышли из аккаунта');
       await loadMe(true);
       render();
     };
   }
 
-  /* ---------------- realtime ---------------- */
+  /* ---------------- Push-уведомления, подписки и realtime ---------------- */
+
+  let swRegPromise = null;
+  function getBrowserPushPermission() {
+    if (typeof window.Notification === 'undefined') return 'unsupported';
+    return window.Notification.permission || 'default';
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = atob(base64);
+    const out = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i++) out[i] = rawData.charCodeAt(i);
+    return out;
+  }
+
+  function registerPushServiceWorker() {
+    if (swRegPromise) return swRegPromise;
+    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+    const swUrl = (BASE || '') + '/sw.js';
+    swRegPromise = navigator.serviceWorker.register(swUrl).then((reg) => {
+      navigator.serviceWorker.addEventListener('message', (ev) => {
+        const data = ev && ev.data;
+        if (data && data.type === 'COFFEEIT_PUSH_NAVIGATE' && data.url) {
+          if (data.notifId && state.me) {
+            API.post('/api/notifications/read', { id: data.notifId }).then((r) => setNotifUnread(r.unreadCount)).catch(() => {});
+          }
+          navigate(stripBase(data.url));
+        }
+      });
+      return reg;
+    }).catch(() => null);
+    return swRegPromise;
+  }
+
+  async function enableBrowserPushNotifications(showFeedback = true) {
+    if (typeof window.Notification === 'undefined') {
+      if (showFeedback) toast('Ваш браузер не поддерживает системные Push (на iPhone добавьте сайт на экран «Домой»)', 'err', 4500);
+      return false;
+    }
+    try {
+      const perm = await window.Notification.requestPermission();
+      if (perm !== 'granted') {
+        if (showFeedback) toast('Разрешите уведомления в настройках адресной строки браузера', 'err', 4000);
+        return false;
+      }
+      const reg = await registerPushServiceWorker();
+      if (reg && reg.pushManager && state.me) {
+        try {
+          const nb = await API.get('/api/notifications');
+          if (nb && nb.vapidPublicKey) {
+            let sub = await reg.pushManager.getSubscription();
+            if (!sub) {
+              sub = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(nb.vapidPublicKey),
+              });
+            }
+            if (sub) await API.post('/api/notifications/push-subscribe', { subscription: sub.toJSON ? sub.toJSON() : sub });
+          }
+        } catch (e) {}
+      }
+      if (showFeedback) toast('🔔 Системные Push-уведомления успешно включены!');
+      return true;
+    } catch (e) {
+      if (showFeedback) toast('Не удалось запросить разрешение на Push-уведомления', 'err');
+      return false;
+    }
+  }
+
+  async function triggerNativePushBanner(notif) {
+    if (!notif) return;
+    // Не дублируем системный пуш о сообщении, если этот диалог открыт прямо сейчас на активном экране
+    const isSameOpenChat = notif.type === 'message' && document.visibilityState === 'visible' && appPath() === notif.url;
+    if (isSameOpenChat) return;
+
+    if (getBrowserPushPermission() === 'granted') {
+      const payload = {
+        id: notif.id,
+        title: notif.title || 'CoffeeIT',
+        body: notif.body || '',
+        url: notif.url || '/',
+        tag: notif.tag || ('coffeeit-' + (notif.id || Date.now())),
+        basePath: BASE || '',
+      };
+      const reg = await registerPushServiceWorker();
+      if (reg && typeof reg.showNotification === 'function') {
+        try {
+          await reg.showNotification(payload.title, {
+            body: payload.body,
+            icon: (BASE || '') + '/icon-180.png',
+            badge: (BASE || '') + '/icon-180.png',
+            tag: payload.tag,
+            renotify: true,
+            data: { url: payload.url, basePath: payload.basePath, notifId: payload.id },
+          });
+          return;
+        } catch (e) {}
+      }
+      try {
+        const n = new window.Notification(payload.title, {
+          body: payload.body,
+          icon: (BASE || '') + '/icon-180.png',
+          tag: payload.tag,
+        });
+        n.onclick = () => {
+          window.focus();
+          n.close();
+          if (payload.id && state.me) {
+            API.post('/api/notifications/read', { id: payload.id }).then((r) => setNotifUnread(r.unreadCount)).catch(() => {});
+          }
+          navigate(payload.url);
+        };
+        return;
+      } catch (e) {}
+    }
+
+    // Мягкий внутрисайтовый баннер, если вкладка открыта или системный Push ещё не разрешён
+    if (notif.type !== 'test_push') {
+      toast(`🔔 ${notif.title}: ${notif.body}`, 'ok', 4200);
+    }
+  }
+
+  function setNotifUnread(n) {
+    const num = Number(n) || 0;
+    if (state.counts) state.counts.notifications = num;
+    const b = $('#notif-badge');
+    if (!b) return;
+    if (num > 0) {
+      b.hidden = false;
+      b.textContent = num > 99 ? '99+' : String(num);
+    } else {
+      b.hidden = true;
+    }
+  }
+
+  function calcSearchSignature(raw) {
+    const f = raw || {};
+    return [
+      String(f.q || '').trim().toLowerCase(),
+      String(f.category || '').trim(),
+      String(f.sub || '').trim(),
+      String(f.city || '').trim().toLowerCase(),
+      Number(f.min) > 0 ? Math.round(Number(f.min)) : '',
+      Number(f.max) > 0 ? Math.round(Number(f.max)) : '',
+      ['meeting', 'delivery', 'transfer'].includes(f.deal) ? f.deal : '',
+    ].join('|');
+  }
+
+  function notifIconByType(type) {
+    if (type === 'message') return '💬';
+    if (type === 'saved_search_ad') return '🔍';
+    if (type === 'favorite_price_drop') return '📉';
+    if (type === 'favorite_price_change' || type === 'favorite_status') return '❤️';
+    if (type === 'seller_ad') return '👤';
+    if (type === 'deal_proposed' || type === 'deal_status') return '🤝';
+    if (type === 'review_new') return '⭐';
+    if (type === 'promo_paid') return '🚀';
+    if (type === 'ad_favorited') return '❤️';
+    return '🔔';
+  }
+
+  async function openNotificationsModal(initialPane = 'feed') {
+    if (!state.me) {
+      openModal({
+        title: '🔔 Push-уведомления и подписки',
+        body: `
+          <div style="display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:1.5">
+            <p class="muted" style="margin:0">Войдите в аккаунт, чтобы получать мгновенные Push-уведомления о новых сообщениях, снижении цен на избранные товары и выходе объявлений по вашим подпискам.</p>
+            <a class="btn btn-primary" href="/auth" data-link id="notif-login-go">Войти или зарегистрироваться</a>
+          </div>`,
+        onMount: (root, close) => {
+          const go = root.querySelector('#notif-login-go');
+          if (go) go.onclick = () => close();
+        },
+      });
+      return;
+    }
+
+    let bundle;
+    try {
+      bundle = await API.get('/api/notifications');
+      setNotifUnread(bundle.unreadCount || 0);
+    } catch (err) {
+      return toast(err.message || 'Не удалось загрузить уведомления', 'err');
+    }
+
+    let curPane = initialPane === 'subs' ? 'subs' : 'feed';
+
+    openModal({
+      title: '🔔 Уведомления и подписки',
+      body: `<div id="notif-modal-inner"></div>`,
+      onMount: (root, close) => {
+        const host = root.querySelector('#notif-modal-inner');
+        const renderModalContent = () => {
+          const perm = getBrowserPushPermission();
+          const items = bundle.items || [];
+          const sSubs = bundle.searchSubscriptions || [];
+          const uSubs = bundle.sellerSubscriptions || [];
+          const totalSubs = sSubs.length + uSubs.length;
+
+          host.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="notif-push-banner ${perm === 'granted' ? 'ok' : ''}">
+                <div style="min-width:0;flex:1">
+                  <b style="font-size:13.5px">${perm === 'granted' ? '✓ Push-уведомления активны на устройстве' : 'Включите Push-уведомления на устройстве'}</b>
+                  <div class="small muted">${perm === 'granted' ? 'Сообщения, подписки на поиск, снижение цен и сделки приходят мгновенно' : 'Чтобы не пропускать сообщения покупателей и выгодные объявления'}</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${perm !== 'granted' ? `<button type="button" class="btn btn-primary btn-sm" id="nm-enable-push">Включить Push</button>` : `<button type="button" class="btn btn-sm" id="nm-test-push">Тест-пуш</button>`}
+                  <button type="button" class="btn btn-ghost btn-sm" id="nm-open-prefs">Настройки</button>
+                </div>
+              </div>
+
+              <div class="notif-tabs-bar">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="chip ${curPane === 'feed' ? 'active' : ''}" data-nm-tab="feed">Уведомления (${items.length})</button>
+                  <button type="button" class="chip ${curPane === 'subs' ? 'active' : ''}" data-nm-tab="subs">Подписки (${totalSubs})</button>
+                </div>
+                ${curPane === 'feed' && items.length ? `
+                  <div style="display:flex;gap:8px;align-items:center">
+                    ${bundle.unreadCount > 0 ? `<button type="button" class="btn-link-muted small" id="nm-read-all">Прочитать все</button>` : ''}
+                    <button type="button" class="btn-link-muted small" id="nm-clear-all">Очистить</button>
+                  </div>
+                ` : ''}
+              </div>
+
+              ${curPane === 'feed' ? (items.length ? `
+                <div class="notif-feed-list">
+                  ${items.slice(0, 40).map((n) => `
+                    <a href="${esc(n.url || '/')}" class="notif-item ${n.read ? '' : 'unread'}" data-nm-item="${esc(n.id)}" data-nm-url="${esc(n.url || '/')}">
+                      <span class="notif-ico" aria-hidden="true">${notifIconByType(n.type)}</span>
+                      <div style="min-width:0;flex:1">
+                        <div class="notif-item-title">${esc(n.title)}</div>
+                        <div class="notif-item-body small muted">${esc(n.body)}</div>
+                        <div class="notif-item-time">${esc(UI.timeAgo ? UI.timeAgo(n.createdAt) : new Date(n.createdAt).toLocaleString('ru-RU'))}</div>
+                      </div>
+                      ${!n.read ? '<span class="notif-unread-dot" aria-label="Новое"></span>' : ''}
+                    </a>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="empty" style="padding:24px 14px">
+                  <b>Уведомлений пока нет</b>
+                  <div class="small muted" style="margin-top:4px">Здесь появятся новые сообщения, снижение цен в избранном, отклики по сделкам и свежие товары по вашим подпискам.</div>
+                </div>
+              `) : (totalSubs ? `
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  ${sSubs.map((s) => `
+                    <div class="notif-sub-row">
+                      <a href="${esc(s.url || '/')}" class="notif-sub-go" data-nm-go="${esc(s.url || '/')}">
+                        <b>🔍 ${esc(s.title)}</b>
+                        <span class="small muted">Подписка на поиск новых объявлений</span>
+                      </a>
+                      <button type="button" class="btn btn-sm btn-danger" data-nm-del-ss="${esc(s.id)}">Удалить</button>
+                    </div>
+                  `).join('')}
+                  ${uSubs.map((s) => `
+                    <div class="notif-sub-row">
+                      <a href="/user/${esc(s.sellerId)}" class="notif-sub-go" data-nm-go="/user/${esc(s.sellerId)}">
+                        <b>👤 ${esc((s.seller && (s.seller.shopName || s.seller.name)) || 'Продавец')}</b>
+                        <span class="small muted">Подписка на новые товары продавца</span>
+                      </a>
+                      <button type="button" class="btn btn-sm btn-danger" data-nm-del-seller="${esc(s.sellerId)}">Отписаться</button>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="empty" style="padding:24px 14px">
+                  <b>Активных подписок пока нет</b>
+                  <div class="small muted" style="margin-top:4px">Нажмите «🔔 Подписаться» рядом с фильтрами на главной странице или в профиле любого продавца.</div>
+                </div>
+              `)}
+            </div>
+          `;
+
+          host.querySelectorAll('[data-nm-tab]').forEach((b) => {
+            b.onclick = () => { curPane = b.dataset.nmTab; renderModalContent(); };
+          });
+
+          const enBtn = host.querySelector('#nm-enable-push');
+          if (enBtn) enBtn.onclick = async () => {
+            const ok = await enableBrowserPushNotifications(true);
+            if (ok) renderModalContent();
+          };
+
+          const testBtn = host.querySelector('#nm-test-push');
+          if (testBtn) testBtn.onclick = async () => {
+            try {
+              const r = await API.post('/api/notifications/test');
+              if (r && r.notification) await triggerNativePushBanner(r.notification);
+              bundle = await API.get('/api/notifications');
+              setNotifUnread(bundle.unreadCount || 0);
+              renderModalContent();
+              toast('Тестовое Push-уведомление отправлено!');
+            } catch (e) { toast(e.message, 'err'); }
+          };
+
+          const prefsBtn = host.querySelector('#nm-open-prefs');
+          if (prefsBtn) prefsBtn.onclick = () => {
+            close();
+            navigate('/me?tab=notifications');
+          };
+
+          const readAllBtn = host.querySelector('#nm-read-all');
+          if (readAllBtn) readAllBtn.onclick = async () => {
+            const r = await API.post('/api/notifications/read', { all: true });
+            bundle.items.forEach((x) => { x.read = true; });
+            bundle.unreadCount = r.unreadCount || 0;
+            setNotifUnread(bundle.unreadCount);
+            renderModalContent();
+          };
+
+          const clearBtn = host.querySelector('#nm-clear-all');
+          if (clearBtn) clearBtn.onclick = async () => {
+            await API.del('/api/notifications');
+            bundle.items = [];
+            bundle.unreadCount = 0;
+            setNotifUnread(0);
+            renderModalContent();
+          };
+
+          host.querySelectorAll('[data-nm-item]').forEach((a) => {
+            a.onclick = async (ev) => {
+              ev.preventDefault();
+              const nid = a.dataset.nmItem;
+              const targetUrl = a.dataset.nmUrl || '/';
+              try {
+                const r = await API.post('/api/notifications/read', { id: nid });
+                setNotifUnread(r.unreadCount || 0);
+              } catch (e) {}
+              close();
+              navigate(targetUrl);
+            };
+          });
+
+          host.querySelectorAll('[data-nm-go]').forEach((a) => {
+            a.onclick = (ev) => {
+              ev.preventDefault();
+              close();
+              navigate(a.dataset.nmGo || '/');
+            };
+          });
+
+          host.querySelectorAll('[data-nm-del-ss]').forEach((b) => {
+            b.onclick = async () => {
+              const r = await API.del('/api/search-subscriptions/' + encodeURIComponent(b.dataset.nmDelSs));
+              bundle.searchSubscriptions = r.items || [];
+              state.searchSubSignatures = bundle.searchSubscriptions.map((x) => x.signature);
+              renderModalContent();
+            };
+          });
+
+          host.querySelectorAll('[data-nm-del-seller]').forEach((b) => {
+            b.onclick = async () => {
+              const sid = b.dataset.nmDelSeller;
+              await API.post('/api/users/' + encodeURIComponent(sid) + '/subscribe');
+              bundle.sellerSubscriptions = bundle.sellerSubscriptions.filter((x) => x.sellerId !== sid);
+              state.followedSellerIds = (state.followedSellerIds || []).filter((x) => x !== sid);
+              renderModalContent();
+            };
+          });
+        };
+
+        renderModalContent();
+      },
+    });
+  }
 
   let es = null;
   function connectEvents() {
@@ -189,6 +568,13 @@
         render(true);
       });
       es.addEventListener('deal', () => { const p = appPath(); if (p.startsWith('/chats') || p === '/deals') render(true); });
+      es.addEventListener('notification', (ev) => {
+        try {
+          const data = JSON.parse(ev.data || '{}');
+          if (typeof data.unreadCount === 'number') setNotifUnread(data.unreadCount);
+          if (data.notification) triggerNativePushBanner(data.notification);
+        } catch (e) {}
+      });
       es.onerror = () => { /* браузер сам переподключится */ };
     } catch (e) { /* окружение без SSE */ }
   }
@@ -288,10 +674,11 @@
     };
     const sig = JSON.stringify(nextFilters);
     state.filters = nextFilters;
+    const isCurrentSearchSaved = () => (state.searchSubSignatures || []).includes(calcSearchSignature(state.filters));
 
     // Если уже есть кешированная выдача по тем же фильтрам — рисуем за 0 мс без мигания скелетона
     if (state.ads.length && state.lastHomeSig === sig) {
-      app.innerHTML = Views.home(Object.assign({}, state, { loading: false }));
+      app.innerHTML = Views.home(Object.assign({}, state, { loading: false, isCurrentSearchSaved: isCurrentSearchSaved() }));
       bindHome();
       API.get('/api/ads', state.filters).then((r) => {
         if (appPath() !== '/' && appPath() !== '') return;
@@ -300,23 +687,47 @@
         state.ads = r.items;
         state.total = r.total;
         if (changed) {
-          app.innerHTML = Views.home(Object.assign({}, state));
+          app.innerHTML = Views.home(Object.assign({}, state, { isCurrentSearchSaved: isCurrentSearchSaved() }));
           bindHome();
         }
       }).catch(() => {});
       return;
     }
 
-    app.innerHTML = Views.home(Object.assign({}, state, { ads: [], total: 0, loading: true }));
+    app.innerHTML = Views.home(Object.assign({}, state, { ads: [], total: 0, loading: true, isCurrentSearchSaved: isCurrentSearchSaved() }));
     const r = await API.get('/api/ads', state.filters);
     state.ads = r.items;
     state.total = r.total;
     state.lastHomeSig = sig;
-    app.innerHTML = Views.home(Object.assign({}, state));
+    app.innerHTML = Views.home(Object.assign({}, state, { isCurrentSearchSaved: isCurrentSearchSaved() }));
     bindHome();
   }
 
   function bindHome() {
+    const saveSearchBtn = $('#save-search-btn');
+    if (saveSearchBtn) {
+      saveSearchBtn.onclick = async () => {
+        if (!state.me) {
+          toast('Войдите, чтобы подписаться на новые объявления по поиску', 'err');
+          return navigate('/auth');
+        }
+        try {
+          const r = await API.post('/api/search-subscriptions', { filters: state.filters });
+          state.searchSubSignatures = (r.items || []).map((x) => x.signature);
+          saveSearchBtn.classList.toggle('active', Boolean(r.subscribed));
+          saveSearchBtn.textContent = r.subscribed ? '✓ В подписках' : '🔔 Подписаться';
+          if (r.subscribed) {
+            toast(`🔔 Подписка оформлена: «${(r.subscription && r.subscription.title) || 'Новые объявления'}»`);
+            if (getBrowserPushPermission() === 'default') {
+              enableBrowserPushNotifications(false);
+            }
+          } else {
+            toast('Подписка на поиск отключена');
+          }
+        } catch (err) { toast(err.message || 'Не удалось сохранить подписку', 'err'); }
+      };
+    }
+
     const toggleFilters = $('#toggle-filters-btn');
     const filterForm = $('#filter-form');
     if (toggleFilters && filterForm) {
@@ -410,15 +821,27 @@
       const previewAd = Object.assign({}, cached, {
         isMine: Boolean(state.me && (cached.isMine || (cached.owner && cached.owner.id === state.me.id) || cached.ownerId === state.me.id)),
       });
+      const cachedOwnerId = (previewAd.owner && previewAd.owner.id) || previewAd.ownerId;
       state.ad = previewAd;
-      app.innerHTML = Views.adPage({ ad: previewAd, similar: [], me: state.me });
+      app.innerHTML = Views.adPage({
+        ad: previewAd,
+        similar: [],
+        me: state.me,
+        isSellerSubscribed: Boolean(cachedOwnerId && (state.followedSellerIds || []).includes(cachedOwnerId)),
+      });
       bindAdInteractions();
     }
 
     const r = await API.get('/api/ads/' + encodeURIComponent(adId));
     if (appPath() !== '/ad/' + adId) return;
     state.ad = r.ad;
-    app.innerHTML = Views.adPage({ ad: r.ad, similar: r.similar, me: state.me });
+    const ownerId = (r.ad && r.ad.owner && r.ad.owner.id) || (r.ad && r.ad.ownerId);
+    app.innerHTML = Views.adPage({
+      ad: r.ad,
+      similar: r.similar,
+      me: state.me,
+      isSellerSubscribed: Boolean(ownerId && (state.followedSellerIds || []).includes(ownerId)),
+    });
     bindAdInteractions();
   }
 
@@ -903,18 +1326,32 @@
     app.innerHTML = Views.deals({ me: state.me, deals: r.items });
   }
 
-  /* ---- избранное ---- */
+  /* ---- избранное и подписки ---- */
   async function renderFavorites() {
-    if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы сохранять объявления в избранное.'); return; }
-    const r = await API.get('/api/favorites');
-    app.innerHTML = Views.favorites({ me: state.me, favorites: r.items });
+    if (!state.me) { app.innerHTML = Views.loginRequired('Войдите, чтобы сохранять объявления и подписываться на снижение цен.'); return; }
+    const [r, nb] = await Promise.all([
+      API.get('/api/favorites'),
+      API.get('/api/notifications').catch(() => ({ searchSubscriptions: [], sellerSubscriptions: [] })),
+    ]);
+    app.innerHTML = Views.favorites({
+      me: state.me,
+      favorites: r.items,
+      searchSubs: nb.searchSubscriptions || [],
+      sellerSubs: nb.sellerSubscriptions || [],
+    });
     bindFavButtons();
   }
 
   /* ---- профиль ---- */
   async function renderProfile(userId) {
     const r = await API.get('/api/users/' + encodeURIComponent(userId));
-    app.innerHTML = Views.profile({ me: state.me, profile: r.user, userAds: r.ads, reviewsList: r.reviewsList });
+    app.innerHTML = Views.profile({
+      me: state.me,
+      profile: r.user,
+      userAds: r.ads,
+      reviewsList: r.reviewsList,
+      isSellerSubscribed: Boolean(r.subscribed),
+    });
     bindFavButtons();
     const rev = $('[data-review]');
     if (rev) rev.onclick = () => openReviewModal(rev.dataset.review);
@@ -1528,7 +1965,32 @@
     }
   }
 
-  /* ---- Личный кабинет (/me) со вкладками: Админ · Профиль · Продвижение · Бизнес (PRO только после покупки промо) ---- */
+  async function loadNotifBundleIfNeeded() {
+    if (!state.me) {
+      state.notifBundle = null;
+      return null;
+    }
+    try {
+      state.notifBundle = await API.get('/api/notifications');
+      setNotifUnread(state.notifBundle.unreadCount || 0);
+      return state.notifBundle;
+    } catch (e) {
+      return state.notifBundle || null;
+    }
+  }
+
+  function renderSettingsHtml() {
+    app.innerHTML = Views.settings({
+      me: state.me,
+      cabinetTab: state.cabinetTab,
+      canSeePro: hasUnlockedPro(),
+      adminOverview: state.adminOverview,
+      notifBundle: state.notifBundle,
+      browserPushPerm: getBrowserPushPermission(),
+    });
+  }
+
+  /* ---- Личный кабинет (/me) со вкладками: Админ · Профиль · Уведомления · Продвижение · Бизнес ---- */
   function bindSettingsView() {
     $$('[data-cab-tab]').forEach((btn) => {
       btn.onclick = async () => {
@@ -1540,16 +2002,66 @@
         const q = nextTab === defaultTab ? '' : '?tab=' + encodeURIComponent(nextTab);
         try { history.replaceState({}, '', toHref('/me' + q)); } catch (e) {}
         if (nextTab === 'admin') await loadAdminOverviewIfNeeded();
-        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
+        if (nextTab === 'notifications') await loadNotifBundleIfNeeded();
+        renderSettingsHtml();
         bindSettingsView();
       };
     });
+
+    const enablePushBtn = $('#btn-enable-browser-push');
+    if (enablePushBtn) {
+      enablePushBtn.onclick = async () => {
+        const ok = await enableBrowserPushNotifications(true);
+        if (ok) {
+          await loadNotifBundleIfNeeded();
+          renderSettingsHtml();
+          bindSettingsView();
+        }
+      };
+    }
+
+    const testPushBtn = $('#btn-send-test-push');
+    if (testPushBtn) {
+      testPushBtn.onclick = async () => {
+        testPushBtn.disabled = true;
+        try {
+          const r = await API.post('/api/notifications/test');
+          if (r && r.notification) await triggerNativePushBanner(r.notification);
+          await loadNotifBundleIfNeeded();
+          toast('🔔 Тестовое Push-уведомление отправлено!');
+          renderSettingsHtml();
+          bindSettingsView();
+        } catch (err) {
+          toast(err.message || 'Не удалось отправить тестовый пуш', 'err');
+        } finally {
+          testPushBtn.disabled = false;
+        }
+      };
+    }
+
+    const pushPrefsForm = $('#push-prefs-form');
+    if (pushPrefsForm) {
+      pushPrefsForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const pushPrefs = {};
+        pushPrefsForm.querySelectorAll('input[type="checkbox"][name]').forEach((cb) => {
+          pushPrefs[cb.name] = Boolean(cb.checked);
+        });
+        try {
+          const r = await API.post('/api/notifications/prefs', { pushPrefs });
+          if (state.me) state.me.pushPrefs = r.pushPrefs;
+          toast('Настройки Push-уведомлений сохранены');
+        } catch (err) {
+          toast(err.message || 'Не удалось сохранить настройки уведомлений', 'err');
+        }
+      };
+    }
 
     const refreshAdmBtn = $('#btn-admin-refresh');
     if (refreshAdmBtn) {
       refreshAdmBtn.onclick = async () => {
         await loadAdminOverviewIfNeeded();
-        app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
+        renderSettingsHtml();
         bindSettingsView();
         toast('Список регистраций обновлён');
       };
@@ -1683,7 +2195,7 @@
           state.me = r.user;
           renderUserSlot(state.counts);
           toast('Изменения сохранены');
-          app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro: hasUnlockedPro(), adminOverview: state.adminOverview });
+          renderSettingsHtml();
           bindSettingsView();
         } catch (err) { toast(err.message, 'err'); }
       };
@@ -1696,7 +2208,7 @@
     const isAdmin = !!state.me.isAdmin;
     const tabParam = params && typeof params.get === 'function' ? params.get('tab') : '';
     if (tabParam === 'admin' && isAdmin) state.cabinetTab = 'admin';
-    else if (tabParam === 'promos' || tabParam === 'profile') state.cabinetTab = tabParam;
+    else if (tabParam === 'promos' || tabParam === 'profile' || tabParam === 'notifications') state.cabinetTab = tabParam;
     else if (tabParam === 'pro' && canSeePro) state.cabinetTab = 'pro';
     else if (!tabParam && isAdmin && !state.cabinetTab) state.cabinetTab = 'admin';
     else if (!tabParam && isAdmin) state.cabinetTab = 'admin';
@@ -1709,7 +2221,10 @@
     if (state.cabinetTab === 'admin' && isAdmin) {
       await loadAdminOverviewIfNeeded();
     }
-    app.innerHTML = Views.settings({ me: state.me, cabinetTab: state.cabinetTab, canSeePro, adminOverview: state.adminOverview });
+    if (state.cabinetTab === 'notifications') {
+      await loadNotifBundleIfNeeded();
+    }
+    renderSettingsHtml();
     bindSettingsView();
   }
 
@@ -3047,6 +3562,66 @@
       return;
     }
 
+    const notifBell = e.target.closest('#notif-bell-btn, [data-open-notifs]');
+    if (notifBell) {
+      e.preventDefault();
+      openNotificationsModal('feed');
+      return;
+    }
+
+    const subSeller = e.target.closest('[data-sub-seller]');
+    if (subSeller) {
+      e.preventDefault();
+      if (!state.me) {
+        toast('Войдите, чтобы подписаться на новые объявления продавца', 'err');
+        return navigate('/auth');
+      }
+      const sellerId = subSeller.dataset.subSeller;
+      subSeller.disabled = true;
+      try {
+        const r = await API.post('/api/users/' + encodeURIComponent(sellerId) + '/subscribe');
+        if (r.subscribed) {
+          if (!(state.followedSellerIds || []).includes(sellerId)) {
+            state.followedSellerIds = (state.followedSellerIds || []).concat(sellerId);
+          }
+          toast('🔔 Вы подписались на новые объявления продавца');
+          if (getBrowserPushPermission() === 'default') enableBrowserPushNotifications(false);
+        } else {
+          state.followedSellerIds = (state.followedSellerIds || []).filter((x) => x !== sellerId);
+          toast('Подписка на продавца отключена');
+        }
+        const curPath = appPath();
+        if (curPath === '/favorites' || curPath === '/me' || curPath.startsWith('/user/') || curPath.startsWith('/ad/')) {
+          await render(true);
+        } else {
+          subSeller.classList.toggle('btn-sub-active', Boolean(r.subscribed));
+          subSeller.textContent = r.subscribed ? '✓ Вы подписаны' : '🔔 Подписаться на продавца';
+        }
+      } catch (err) {
+        toast(err.message || 'Не удалось обновить подписку', 'err');
+      } finally {
+        subSeller.disabled = false;
+      }
+      return;
+    }
+
+    const delSearchSub = e.target.closest('[data-del-search-sub]');
+    if (delSearchSub) {
+      e.preventDefault();
+      const subId = delSearchSub.dataset.delSearchSub;
+      delSearchSub.disabled = true;
+      try {
+        const r = await API.del('/api/search-subscriptions/' + encodeURIComponent(subId));
+        state.searchSubSignatures = (r.items || []).map((x) => x.signature);
+        toast('Подписка на поиск удалена');
+        await render(true);
+      } catch (err) {
+        delSearchSub.disabled = false;
+        toast(err.message || 'Не удалось удалить подписку', 'err');
+      }
+      return;
+    }
+
     const st = e.target.closest('[data-deal-status]');
     if (st) {
       e.preventDefault();
@@ -3108,6 +3683,7 @@
   UI.initTheme();
   initTelegramAndReferral();
   initCookieBanner();
+  registerPushServiceWorker();
   (async () => {
     // на статической версии (GitHub Pages) данные лежат в IndexedDB — ждём загрузки.
     // Но не бесконечно: если хранилище молчит, показываем интерфейс из демо-данных,

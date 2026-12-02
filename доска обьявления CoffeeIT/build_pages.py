@@ -62,6 +62,9 @@ function hydrateDemo(seed) {
 function ensureAdminInStore(d) {
   if (!d || !Array.isArray(d.users)) return d;
   d.meta = d.meta || {};
+  if (!Array.isArray(d.notifications)) d.notifications = [];
+  if (!Array.isArray(d.searchSubscriptions)) d.searchSubscriptions = [];
+  if (!Array.isArray(d.sellerSubscriptions)) d.sellerSubscriptions = [];
   const seedPhones = { '+79990000000': 1, '+79990000001': 1, '+79990000002': 1, '+79990000003': 1, '+79990000004': 1 };
   d.users.forEach((u) => {
     if (seedPhones[u.phone]) {
@@ -242,6 +245,120 @@ function normalizePhone(raw) {
   return null;
 }
 
+const DEFAULT_PUSH_PREFS = { messages: true, savedSearches: true, favoriteUpdates: true, sellerAds: true, deals: true, reviews: true };
+const pushBus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('coffeeit_push_bus') : null;
+function emitStaticEvent(userIds, eventName, payload) {
+  const detail = { userIds: (userIds || []).filter(Boolean), event: eventName, payload: payload || {} };
+  try { window.dispatchEvent(new CustomEvent('coffeeit:static-sse', { detail })); } catch (e) {}
+  try { if (pushBus) pushBus.postMessage(detail); } catch (e) {}
+}
+function fmtRub(n) {
+  const v = Math.round(Number(n) || 0);
+  return v === 0 ? 'Бесплатно' : v.toLocaleString('ru-RU') + ' ₽';
+}
+function normalizeSearchFilters(raw) {
+  const f = raw || {};
+  return {
+    q: String(f.q || '').trim().slice(0, 100),
+    category: CATEGORIES.includes(f.category) ? f.category : '',
+    sub: String(f.sub || '').trim().slice(0, 80),
+    city: String(f.city || '').trim().slice(0, 80),
+    min: Number(f.min) > 0 ? Math.round(Number(f.min)) : '',
+    max: Number(f.max) > 0 ? Math.round(Number(f.max)) : '',
+    deal: ['meeting', 'delivery', 'transfer'].includes(f.deal) ? f.deal : '',
+  };
+}
+function searchFiltersSignature(raw) {
+  const f = normalizeSearchFilters(raw);
+  return [f.q.toLowerCase(), f.category, f.sub, f.city.toLowerCase(), f.min || '', f.max || '', f.deal].join('|');
+}
+function buildSearchSubTitle(raw) {
+  const f = normalizeSearchFilters(raw);
+  const parts = [];
+  if (f.q) parts.push('«' + f.q + '»');
+  if (f.sub) parts.push(f.sub); else if (f.category) parts.push(f.category);
+  if (f.city) parts.push(f.city);
+  if (f.min && f.max) parts.push(fmtRub(f.min) + ' – ' + fmtRub(f.max));
+  else if (f.min) parts.push('от ' + fmtRub(f.min));
+  else if (f.max) parts.push('до ' + fmtRub(f.max));
+  if (f.deal === 'delivery') parts.push('с доставкой');
+  else if (f.deal === 'transfer') parts.push('с перевозкой');
+  else if (f.deal === 'meeting') parts.push('встреча');
+  return parts.length ? parts.join(' · ') : 'Все новые объявления';
+}
+function matchesSavedSearch(ad, rawFilters) {
+  if (!ad || ad.status !== 'active') return false;
+  const f = normalizeSearchFilters(rawFilters);
+  if (f.category && ad.category !== f.category) return false;
+  if (f.sub && (ad.subcategory || '') !== f.sub) return false;
+  if (f.city && String(ad.city || '').toLowerCase() !== f.city.toLowerCase()) return false;
+  if (f.min && Number(ad.price) < Number(f.min)) return false;
+  if (f.max && Number(ad.price) > Number(f.max)) return false;
+  if (f.deal === 'delivery' && !(ad.deals && ad.deals.delivery)) return false;
+  if (f.deal === 'transfer' && !(ad.deals && ad.deals.transfer)) return false;
+  if (f.deal === 'meeting' && !(ad.deals && ad.deals.meeting)) return false;
+  if (f.q) {
+    const hay = ((ad.title || '') + ' ' + (ad.description || '') + ' ' + (ad.city || '') + ' ' + (ad.category || '') + ' ' + (ad.subcategory || '')).toLowerCase();
+    if (!hay.includes(f.q.toLowerCase())) return false;
+  }
+  return true;
+}
+function pushNotifyStatic(d, userIds, opts) {
+  if (!Array.isArray(d.notifications)) d.notifications = [];
+  const uniqueIds = [...new Set((userIds || []).filter(Boolean))];
+  const created = [];
+  for (const uid of uniqueIds) {
+    const u = d.users.find(x => x.id === uid);
+    if (!u) continue;
+    const prefs = Object.assign({}, DEFAULT_PUSH_PREFS, u.pushPrefs || {});
+    const cat = opts.category || 'messages';
+    if (prefs[cat] === false && !opts.force) continue;
+    const item = {
+      id: repo.nextId('n_'), userId: uid, category: cat,
+      type: String(opts.type || 'info'),
+      title: String(opts.title || 'CoffeeIT').slice(0, 140),
+      body: String(opts.body || '').slice(0, 260),
+      url: String(opts.url || '/'),
+      tag: String(opts.tag || ''),
+      read: false, createdAt: Date.now(),
+    };
+    d.notifications.unshift(item);
+    created.push(item);
+  }
+  for (const item of created) {
+    const unreadCount = d.notifications.filter(n => n.userId === item.userId && !n.read).length;
+    setTimeout(() => emitStaticEvent([item.userId], 'notification', { notification: item, unreadCount }), 20);
+  }
+  return created;
+}
+function dispatchAdPublishedStatic(d, ad, authorUser) {
+  if (!ad || ad.status !== 'active') return;
+  const notifiedIds = new Set([ad.ownerId]);
+  for (const sub of (d.searchSubscriptions || [])) {
+    if (!sub || !sub.userId || notifiedIds.has(sub.userId)) continue;
+    if (matchesSavedSearch(ad, sub.filters)) {
+      notifiedIds.add(sub.userId);
+      pushNotifyStatic(d, [sub.userId], {
+        category: 'savedSearches', type: 'saved_search_ad',
+        title: 'Новое объявление по вашей подписке',
+        body: ad.title + ' — ' + fmtRub(ad.price) + ' (' + ad.city + ') · «' + sub.title + '»',
+        url: '/ad/' + ad.id, tag: 'ad-new-' + ad.id,
+      });
+    }
+  }
+  const sellerLabel = (authorUser && (authorUser.shopName || authorUser.name)) || 'Продавец';
+  for (const s of (d.sellerSubscriptions || [])) {
+    if (!s || s.sellerId !== ad.ownerId || !s.userId || notifiedIds.has(s.userId)) continue;
+    notifiedIds.add(s.userId);
+    pushNotifyStatic(d, [s.userId], {
+      category: 'sellerAds', type: 'seller_ad',
+      title: 'Новое у продавца ' + sellerLabel,
+      body: ad.title + ' — ' + fmtRub(ad.price) + ' (' + ad.city + ')',
+      url: '/ad/' + ad.id, tag: 'ad-new-' + ad.id,
+    });
+  }
+}
+
 /* ---------- формат ответов: 1:1 с сервером ---------- */
 const repo = {
   nextId(prefix) { return prefix + Math.random().toString(36).slice(2, 10); },
@@ -250,13 +367,20 @@ const repo = {
     const sid = getSession();
     const u = d.users.find(x => x.id === sid) || null;
     if (!u) return { user: null };
+    const searchSubs = (d.searchSubscriptions || []).filter(s => s.userId === u.id);
+    const sellerSubs = (d.sellerSubscriptions || []).filter(s => s.userId === u.id);
+    const unreadNotifs = (d.notifications || []).filter(n => n.userId === u.id && !n.read).length;
     return {
       user: publicUser(u),
+      followedSellerIds: sellerSubs.map(s => s.sellerId),
+      searchSubSignatures: searchSubs.map(s => s.signature),
       counts: {
         ads: d.ads.filter(x => x.ownerId === u.id && x.status === 'active').length,
         chats: d.chats.filter(c => c.buyerId === u.id || c.sellerId === u.id).length,
         favorites: d.favorites.filter(f => f.userId === u.id).length,
         deals: d.deals.filter(x => (x.fromId === u.id || x.toId === u.id) && !['done', 'canceled', 'declined'].includes(x.status)).length,
+        notifications: unreadNotifs,
+        subscriptions: searchSubs.length + sellerSubs.length,
       },
     };
   },
@@ -491,6 +615,12 @@ const repo = {
     if (body.isPro != null) u.isPro = !!body.isPro;
     if (body.shopName != null) u.shopName = String(body.shopName).trim().slice(0, 80);
     if (body.shopHours != null) u.shopHours = String(body.shopHours).trim().slice(0, 80);
+    if (body.pushPrefs && typeof body.pushPrefs === 'object') {
+      u.pushPrefs = Object.assign({}, DEFAULT_PUSH_PREFS, u.pushPrefs || {});
+      for (const k of Object.keys(DEFAULT_PUSH_PREFS)) {
+        if (body.pushPrefs[k] !== undefined) u.pushPrefs[k] = Boolean(body.pushPrefs[k]);
+      }
+    }
     if (body.phone != null) {
       const phone = normalizePhone(body.phone);
       if (!phone) { const e = new Error('Некорректный телефон'); e.status = 400; throw e; }
@@ -498,6 +628,127 @@ const repo = {
       u.phone = phone;
     }
     return { user: publicUser(u) };
+  },
+
+  notifications(d) {
+    const sid = getSession();
+    const u = d.users.find(x => x.id === sid);
+    if (!u) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    const items = (d.notifications || []).filter(n => n.userId === sid);
+    const searchSubs = (d.searchSubscriptions || []).filter(s => s.userId === sid);
+    const sellerSubs = (d.sellerSubscriptions || [])
+      .filter(s => s.userId === sid)
+      .map(s => {
+        const seller = d.users.find(x => x.id === s.sellerId);
+        return seller ? { id: s.id, sellerId: s.sellerId, createdAt: s.createdAt, seller: publicUser(seller) } : null;
+      })
+      .filter(Boolean);
+    return {
+      items,
+      unreadCount: items.filter(n => !n.read).length,
+      vapidPublicKey: '',
+      searchSubscriptions: searchSubs,
+      sellerSubscriptions: sellerSubs,
+      pushPrefs: Object.assign({}, DEFAULT_PUSH_PREFS, u.pushPrefs || {}),
+    };
+  },
+
+  readNotifications(d, body) {
+    const sid = getSession();
+    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    for (const n of (d.notifications || [])) {
+      if (n.userId !== sid) continue;
+      if (body.all || (body.id && n.id === body.id)) n.read = true;
+    }
+    const unreadCount = (d.notifications || []).filter(n => n.userId === sid && !n.read).length;
+    return { unreadCount };
+  },
+
+  clearNotifications(d) {
+    const sid = getSession();
+    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    d.notifications = (d.notifications || []).filter(n => n.userId !== sid);
+    return { ok: true, unreadCount: 0 };
+  },
+
+  savePushPrefs(d, body) {
+    const sid = getSession();
+    const u = d.users.find(x => x.id === sid);
+    if (!u) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    const src = (body && typeof body.pushPrefs === 'object' && body.pushPrefs) ? body.pushPrefs : (body || {});
+    u.pushPrefs = Object.assign({}, DEFAULT_PUSH_PREFS, u.pushPrefs || {});
+    for (const k of Object.keys(DEFAULT_PUSH_PREFS)) {
+      if (src[k] !== undefined) u.pushPrefs[k] = Boolean(src[k]);
+    }
+    return { pushPrefs: u.pushPrefs };
+  },
+
+  testPush(d) {
+    const sid = getSession();
+    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    const [item] = pushNotifyStatic(d, [sid], {
+      category: 'messages',
+      type: 'test_push',
+      title: 'Push-уведомления CoffeeIT активны',
+      body: 'Вы будете мгновенно получать сообщения, новые объявления по подпискам и снижение цен в избранном.',
+      url: '/',
+      tag: 'coffeeit-test-push',
+      force: true,
+    });
+    const unreadCount = (d.notifications || []).filter(n => n.userId === sid && !n.read).length;
+    return { ok: true, notification: item, unreadCount };
+  },
+
+  searchSubscriptions(d) {
+    const sid = getSession();
+    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    return { items: (d.searchSubscriptions || []).filter(s => s.userId === sid) };
+  },
+
+  toggleSearchSubscription(d, body) {
+    const sid = getSession();
+    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    if (!Array.isArray(d.searchSubscriptions)) d.searchSubscriptions = [];
+    const filters = normalizeSearchFilters((body && body.filters) || body);
+    const sig = searchFiltersSignature(filters);
+    const idx = d.searchSubscriptions.findIndex(s => s.userId === sid && s.signature === sig);
+    if (idx >= 0) {
+      d.searchSubscriptions.splice(idx, 1);
+      return { subscribed: false, signature: sig, items: d.searchSubscriptions.filter(s => s.userId === sid) };
+    }
+    const qp = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => { if (v) qp.set(k, String(v)); });
+    const subItem = {
+      id: this.nextId('ss_'),
+      userId: sid,
+      title: buildSearchSubTitle(filters),
+      filters,
+      signature: sig,
+      url: '/' + (qp.toString() ? '?' + qp.toString() : ''),
+      createdAt: Date.now(),
+    };
+    d.searchSubscriptions.unshift(subItem);
+    return { subscribed: true, subscription: subItem, signature: sig, items: d.searchSubscriptions.filter(s => s.userId === sid) };
+  },
+
+  deleteSearchSubscription(d, id) {
+    const sid = getSession();
+    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    d.searchSubscriptions = (d.searchSubscriptions || []).filter(s => !(s.id === id && s.userId === sid));
+    return { ok: true, items: d.searchSubscriptions.filter(s => s.userId === sid) };
+  },
+
+  toggleSellerSubscribe(d, sellerId) {
+    const sid = getSession();
+    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    if (sellerId === sid) { const e = new Error('Нельзя подписаться на собственный профиль'); e.status = 400; throw e; }
+    if (!Array.isArray(d.sellerSubscriptions)) d.sellerSubscriptions = [];
+    const idx = d.sellerSubscriptions.findIndex(s => s.userId === sid && s.sellerId === sellerId);
+    const subscribed = idx < 0;
+    if (idx >= 0) d.sellerSubscriptions.splice(idx, 1);
+    else d.sellerSubscriptions.unshift({ id: this.nextId('sub_'), userId: sid, sellerId, createdAt: Date.now() });
+    const subscribersCount = d.sellerSubscriptions.filter(s => s.sellerId === sellerId).length;
+    return { subscribed, subscribersCount };
   },
 
   searchAds(d, params) {
@@ -585,17 +836,28 @@ const repo = {
       status: 'active', views: 0, createdAt: Date.now(), updatedAt: Date.now(),
     };
     d.ads.push(ad);
+    dispatchAdPublishedStatic(d, ad, u);
     return { ad: adView(d, ad) };
   },
 
   patchAd(d, id, body) {
     const sid = getSession();
+    const u = d.users.find(x => x.id === sid);
     const ad = d.ads.find(x => x.id === id);
     if (!ad) { const e = new Error('Объявление не найдено'); e.status = 404; throw e; }
     if (ad.ownerId !== sid) { const e = new Error('Это не ваше объявление'); e.status = 403; throw e; }
+    const oldPrice = ad.price;
+    const oldStatus = ad.status;
     if (body.title != null) ad.title = String(body.title).slice(0, 120);
     if (body.description != null) ad.description = String(body.description).slice(0, 5000);
-    if (body.price != null) ad.price = Math.round(Number(body.price));
+    if (body.price != null) {
+      const np = Math.round(Number(body.price));
+      if (Number.isFinite(np) && np >= 0) {
+        if (np < oldPrice) ad.prevPrice = oldPrice;
+        else if (np > oldPrice) ad.prevPrice = null;
+        ad.price = np;
+      }
+    }
     if (body.category != null && CATEGORIES.includes(body.category)) ad.category = body.category;
     if (body.subcategory != null) ad.subcategory = String(body.subcategory).trim().slice(0, 80);
     if (body.city != null) ad.city = String(body.city).slice(0, 80);
@@ -612,6 +874,34 @@ const repo = {
     if (Array.isArray(body.deliveryServices)) ad.deliveryServices = body.deliveryServices.slice(0, 6).map(String);
     if (body.promoTier != null && ['', 'start', 'turbo', 'vip'].includes(body.promoTier)) ad.promoTier = body.promoTier;
     ad.updatedAt = Date.now();
+
+    const favUserIds = d.favorites.filter(f => f.adId === ad.id && f.userId !== sid).map(f => f.userId);
+    if (favUserIds.length && ad.price !== oldPrice && ad.status === 'active') {
+      if (ad.price < oldPrice) {
+        pushNotifyStatic(d, favUserIds, {
+          category: 'favoriteUpdates', type: 'favorite_price_drop',
+          title: 'Снижена цена в избранном!',
+          body: ad.title + ': ' + fmtRub(oldPrice) + ' → ' + fmtRub(ad.price) + ' (−' + fmtRub(oldPrice - ad.price) + ')',
+          url: '/ad/' + ad.id, tag: 'fav-price-' + ad.id,
+        });
+      } else {
+        pushNotifyStatic(d, favUserIds, {
+          category: 'favoriteUpdates', type: 'favorite_price_change',
+          title: 'Изменилась цена в избранном',
+          body: ad.title + ': новая цена ' + fmtRub(ad.price),
+          url: '/ad/' + ad.id, tag: 'fav-price-' + ad.id,
+        });
+      }
+    }
+    if (favUserIds.length && ad.status !== oldStatus) {
+      pushNotifyStatic(d, favUserIds, {
+        category: 'favoriteUpdates', type: 'favorite_status',
+        title: ad.status === 'active' ? 'Товар из избранного снова в продаже' : 'Товар из избранного снят с продажи',
+        body: ad.title + ' — ' + fmtRub(ad.price),
+        url: '/ad/' + ad.id, tag: 'fav-status-' + ad.id,
+      });
+    }
+    if (oldStatus !== 'active' && ad.status === 'active') dispatchAdPublishedStatic(d, ad, u);
     return { ad: adView(d, ad) };
   },
 
@@ -620,17 +910,38 @@ const repo = {
     const ad = d.ads.find(x => x.id === id);
     if (!ad) { const e = new Error('Объявление не найдено'); e.status = 404; throw e; }
     if (ad.ownerId !== sid) { const e = new Error('Это не ваше объявление'); e.status = 403; throw e; }
-    // снятие = архив: объявление уходит из поиска, но остаётся у автора
+    const wasActive = ad.status === 'active';
     ad.status = 'archived'; ad.updatedAt = Date.now();
+    if (wasActive) {
+      const favUserIds = d.favorites.filter(f => f.adId === ad.id && f.userId !== sid).map(f => f.userId);
+      if (favUserIds.length) {
+        pushNotifyStatic(d, favUserIds, {
+          category: 'favoriteUpdates', type: 'favorite_status',
+          title: 'Товар из избранного снят с продажи',
+          body: ad.title + ' — ' + fmtRub(ad.price),
+          url: '/ad/' + ad.id, tag: 'fav-status-' + ad.id,
+        });
+      }
+    }
     return { ok: true, status: 'archived' };
   },
 
   toggleFavorite(d, adId) {
     const sid = getSession();
     if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    const u = d.users.find(x => x.id === sid);
+    const ad = d.ads.find(x => x.id === adId);
     const i = d.favorites.findIndex(f => f.userId === sid && f.adId === adId);
     if (i >= 0) { d.favorites.splice(i, 1); return { favorite: false }; }
     d.favorites.push({ userId: sid, adId, createdAt: Date.now() });
+    if (ad && ad.ownerId !== sid && u) {
+      pushNotifyStatic(d, [ad.ownerId], {
+        category: 'reviews', type: 'ad_favorited',
+        title: 'Объявление добавили в избранное',
+        body: u.name + ' сохранил(а) «' + ad.title + '» (' + fmtRub(ad.price) + ')',
+        url: '/ad/' + ad.id, tag: 'ad-fav-' + ad.id + '-' + sid,
+      });
+    }
     return { favorite: true };
   },
 
@@ -652,15 +963,24 @@ const repo = {
 
   createChat(d, body) {
     const sid = getSession();
-    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    const u = d.users.find(x => x.id === sid);
+    if (!sid || !u) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
     const ad = d.ads.find(x => x.id === body.adId);
     if (!ad) { const e = new Error('Объявление не найдено'); e.status = 404; throw e; }
     if (ad.ownerId === sid) { const e = new Error('Это ваше объявление — вам напишут покупатели'); e.status = 400; throw e; }
     let chat = d.chats.find(c => c.adId === ad.id && c.buyerId === sid);
     if (!chat) { chat = { id: this.nextId('c_'), adId: ad.id, buyerId: sid, sellerId: ad.ownerId, createdAt: Date.now(), updatedAt: Date.now() }; d.chats.push(chat); }
     if (body.text) {
-      d.messages.push({ id: this.nextId('m_'), chatId: chat.id, fromId: sid, text: String(body.text).slice(0, 4000), kind: 'text', createdAt: Date.now(), readBy: [sid] });
+      const cleanText = String(body.text).slice(0, 4000);
+      d.messages.push({ id: this.nextId('m_'), chatId: chat.id, fromId: sid, text: cleanText, kind: 'text', createdAt: Date.now(), readBy: [sid] });
       chat.updatedAt = Date.now();
+      setTimeout(() => emitStaticEvent([ad.ownerId], 'message', { chatId: chat.id }), 20);
+      pushNotifyStatic(d, [ad.ownerId], {
+        category: 'messages', type: 'message',
+        title: 'Сообщение от ' + u.name,
+        body: ad.title + ': ' + cleanText.slice(0, 110),
+        url: '/chats/' + chat.id, tag: 'chat-' + chat.id,
+      });
     }
     return { chat: chatView(d, chat, sid) };
   },
@@ -682,17 +1002,28 @@ const repo = {
 
   sendMessage(d, chatId, body) {
     const sid = getSession();
+    const u = d.users.find(x => x.id === sid);
     const chat = d.chats.find(c => c.id === chatId);
     if (!chat || (chat.buyerId !== sid && chat.sellerId !== sid)) { const e = new Error('Чат не найден'); e.status = 404; throw e; }
     const text = String(body.text || '').trim();
     if (!text) { const e = new Error('Пустое сообщение'); e.status = 400; throw e; }
     const m = { id: this.nextId('m_'), chatId: chat.id, fromId: sid, text: text.slice(0, 2000), kind: 'text', createdAt: Date.now(), readBy: [sid] };
     d.messages.push(m); chat.updatedAt = m.createdAt;
+    const peerId = chat.buyerId === sid ? chat.sellerId : chat.buyerId;
+    const ad = d.ads.find(x => x.id === chat.adId);
+    setTimeout(() => emitStaticEvent([peerId], 'message', { chatId: chat.id, messageId: m.id }), 20);
+    pushNotifyStatic(d, [peerId], {
+      category: 'messages', type: 'message',
+      title: 'Сообщение от ' + (u ? u.name : 'пользователя'),
+      body: (ad ? ad.title + ': ' : '') + m.text.slice(0, 110),
+      url: '/chats/' + chat.id, tag: 'chat-' + chat.id,
+    });
     return { message: { id: m.id, fromId: m.fromId, text: m.text, kind: m.kind, createdAt: m.createdAt, mine: true } };
   },
 
   createDeal(d, chatId, body) {
     const sid = getSession();
+    const u = d.users.find(x => x.id === sid);
     const chat = d.chats.find(c => c.id === chatId);
     if (!chat || (chat.buyerId !== sid && chat.sellerId !== sid)) { const e = new Error('Чат не найден'); e.status = 404; throw e; }
     if (!DEAL_TYPES[body.type]) { const e = new Error('Выберите способ сделки'); e.status = 400; throw e; }
@@ -709,6 +1040,13 @@ const repo = {
     const text = label + ': ' + (deal.place || 'место уточним в чате') + (deal.when ? ', ' + new Date(deal.when).toLocaleString('ru-RU', { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
     d.messages.push({ id: this.nextId('m_'), chatId: chat.id, fromId: sid, text, kind: 'deal', dealId: deal.id, createdAt: Date.now(), readBy: [sid] });
     chat.updatedAt = Date.now();
+    setTimeout(() => emitStaticEvent([chat.buyerId, chat.sellerId], 'deal', { chatId: chat.id, dealId: deal.id }), 20);
+    pushNotifyStatic(d, [deal.toId], {
+      category: 'deals', type: 'deal_proposed',
+      title: 'Предложена сделка (' + label + ')',
+      body: (u ? u.name : 'Покупатель') + ': ' + (ad ? ad.title : 'объявление') + (deal.price != null ? ' · ' + fmtRub(deal.price) : ''),
+      url: '/deals', tag: 'deal-' + deal.id,
+    });
     return { deal: dealView(d, deal, sid) };
   },
 
@@ -720,6 +1058,7 @@ const repo = {
 
   dealStatus(d, dealId, body) {
     const sid = getSession();
+    const u = d.users.find(x => x.id === sid);
     const deal = d.deals.find(x => x.id === dealId);
     if (!deal) { const e = new Error('Сделка не найдена'); e.status = 404; throw e; }
     if (deal.fromId !== sid && deal.toId !== sid) { const e = new Error('Нет доступа'); e.status = 403; throw e; }
@@ -727,14 +1066,34 @@ const repo = {
     if (!['confirmed', 'declined', 'done', 'canceled'].includes(next)) { const e = new Error('Недопустимый статус'); e.status = 400; throw e; }
     if (next === 'confirmed' && deal.toId !== sid) { const e = new Error('Подтвердить может только получатель предложения'); e.status = 403; throw e; }
     deal.status = next; deal.updatedAt = Date.now();
+    const ad = d.ads.find(x => x.id === deal.adId);
+    let becameSold = false;
     if (next === 'done') {
-      const ad = d.ads.find(x => x.id === deal.adId);
-      if (ad && (ad.ownerId === deal.fromId || ad.ownerId === deal.toId)) { ad.status = 'sold'; ad.updatedAt = Date.now(); }
+      if (ad && ad.status !== 'sold' && (ad.ownerId === deal.fromId || ad.ownerId === deal.toId)) { ad.status = 'sold'; ad.updatedAt = Date.now(); becameSold = true; }
     }
     const chat = d.chats.find(c => c.id === deal.chatId);
     if (chat) {
       d.messages.push({ id: this.nextId('m_'), chatId: chat.id, fromId: sid, text: 'Сделка ' + DEAL_STATUS[next].toLowerCase(), kind: 'deal', dealId: deal.id, createdAt: Date.now(), readBy: [sid] });
       chat.updatedAt = Date.now();
+    }
+    setTimeout(() => emitStaticEvent([deal.fromId, deal.toId], 'deal', { dealId: deal.id, chatId: deal.chatId }), 20);
+    const otherId = deal.fromId === sid ? deal.toId : deal.fromId;
+    pushNotifyStatic(d, [otherId], {
+      category: 'deals', type: 'deal_status',
+      title: 'Сделка ' + DEAL_STATUS[next].toLowerCase(),
+      body: (ad ? ad.title : 'Объявление') + ' — статус обновил(а) ' + (u ? u.name : 'пользователь'),
+      url: '/deals', tag: 'deal-' + deal.id,
+    });
+    if (becameSold && ad) {
+      const favOthers = d.favorites.filter(f => f.adId === ad.id && f.userId !== deal.fromId && f.userId !== deal.toId).map(f => f.userId);
+      if (favOthers.length) {
+        pushNotifyStatic(d, favOthers, {
+          category: 'favoriteUpdates', type: 'favorite_status',
+          title: 'Товар из избранного продан',
+          body: ad.title + ' — ' + fmtRub(ad.price),
+          url: '/favorites', tag: 'fav-sold-' + ad.id,
+        });
+      }
     }
     return { deal: dealView(d, deal, sid) };
   },
@@ -743,8 +1102,13 @@ const repo = {
     const u = d.users.find(x => x.id === id);
     if (!u) { const e = new Error('Пользователь не найден'); e.status = 404; throw e; }
     const sid = getSession();
+    const subs = d.sellerSubscriptions || [];
+    const subscribersCount = subs.filter(s => s.sellerId === u.id).length;
+    const subscribed = !!(sid && subs.some(s => s.userId === sid && s.sellerId === u.id));
     return {
-      user: publicUser(u),
+      user: Object.assign(publicUser(u), { subscribersCount, subscribed }),
+      subscribed,
+      subscribersCount,
       ads: d.ads.filter(x => x.ownerId === u.id && x.status === 'active').map(x => adView(d, x)),
       reviewsList: d.reviews.filter(r => r.toId === u.id).slice(-20).reverse().map(r => Object.assign({}, r, { author: publicUser(d.users.find(x => x.id === r.fromId)) })),
     };
@@ -752,7 +1116,8 @@ const repo = {
 
   review(d, body) {
     const sid = getSession();
-    if (!sid) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
+    const author = d.users.find(x => x.id === sid);
+    if (!sid || !author) { const e = new Error('Нужно войти в аккаунт'); e.status = 401; throw e; }
     const target = d.users.find(u => u.id === body.toId);
     if (!target) { const e = new Error('Пользователь не найден'); e.status = 404; throw e; }
     if (target.id === sid) { const e = new Error('Себя оценивать не нужно :)'); e.status = 400; throw e; }
@@ -761,6 +1126,12 @@ const repo = {
     d.reviews.push(review);
     target.ratingSum = (target.ratingSum || 0) + rating;
     target.ratingCount = (target.ratingCount || 0) + 1;
+    pushNotifyStatic(d, [target.id], {
+      category: 'reviews', type: 'review_new',
+      title: 'Новый отзыв ★ ' + rating + ' от ' + author.name,
+      body: review.text ? '«' + review.text.slice(0, 110) + '»' : 'Покупатель оценил сделку на ' + rating + ' из 5',
+      url: '/user/' + target.id, tag: 'rev-' + review.id,
+    });
     return { review };
   },
 };
@@ -780,12 +1151,13 @@ function publicUser(u) {
     authProvider: u.authProvider || 'phone', telegramUsername: u.telegramUsername || '',
     isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,
     shopName: u.shopName || '', shopHours: u.shopHours || '',
+    pushPrefs: Object.assign({}, DEFAULT_PUSH_PREFS, u.pushPrefs || {}),
     rating: u.ratingCount ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : null, reviews: u.ratingCount };
 }
 function adView(d, ad) {
   const sid = getSession();
   const owner = d.users.find(u => u.id === ad.ownerId);
-  return { id: ad.id, title: ad.title, description: ad.description, price: ad.price, category: ad.category,
+  return { id: ad.id, title: ad.title, description: ad.description, price: ad.price, prevPrice: ad.prevPrice || null, category: ad.category,
     subcategory: ad.subcategory || '',
     condition: ad.condition, city: ad.city, metro: ad.metro, photos: (ad.photos || []).map(photoUrl), deals: ad.deals,
     safeDeal: ad.safeDeal !== false && !!(ad.deals && ad.deals.delivery),
@@ -913,6 +1285,8 @@ window.API = {
       }
       if (path === '/api/admin/overview') return Promise.resolve(respondRead(d => repo.adminOverview(d)));
       if (path === '/api/me') return Promise.resolve(respondRead(d => repo.me(d)));
+      if (path === '/api/notifications') return Promise.resolve(respondRead(d => repo.notifications(d)));
+      if (path === '/api/search-subscriptions') return Promise.resolve(respondRead(d => repo.searchSubscriptions(d)));
       if (path === '/api/ads') return Promise.resolve(respondRead(d => repo.searchAds(d, params || {})));
       if (path.startsWith('/api/ads/')) return Promise.resolve(respondRead(d => repo.getAd(d, decodeURIComponent(path.slice('/api/ads/'.length)))));
       if (path === '/api/favorites') return Promise.resolve(respondRead(d => repo.favorites(d)));
@@ -926,10 +1300,6 @@ window.API = {
   post(path, body) {
     try {
       const b = body || {};
-      // Всё, что меняет данные, идёт через respond(): успех — только после записи на диск.
-      // respondRead оставлен только для чтения и для операций, которые ничего не меняют.
-      // Сессия живёт в localStorage, логин/регистрацию/выход сохранять в IndexedDB нечего —
-      // отвечаем сразу, иначе на переполненном хранилище нельзя было бы даже войти.
       if (path === '/api/auth/login') return Promise.resolve(repo.login(readData(), b));
       if (path === '/api/auth/register') return Promise.resolve(repo.register(readData(), b));
       if (path === '/api/auth/demo-oauth') return Promise.resolve(repo.demoOAuth(readData(), b));
@@ -937,6 +1307,13 @@ window.API = {
       if (path === '/api/auth/yandex/token') return repo.yandexTokenLogin(b);
       if (path === '/api/auth/telegram/verify') return Promise.resolve(repo.telegramVerifyLogin(b));
       if (path === '/api/auth/logout') return Promise.resolve(repo.logout());
+      if (path === '/api/notifications/read') return Promise.resolve(respond(d => repo.readNotifications(d, b)));
+      if (path === '/api/notifications/prefs' || path === '/api/notifications/preferences') return Promise.resolve(respond(d => repo.savePushPrefs(d, b)));
+      if (path === '/api/notifications/push-subscribe') return Promise.resolve({ ok: true });
+      if (path === '/api/notifications/test') return Promise.resolve(respond(d => repo.testPush(d)));
+      if (path === '/api/search-subscriptions') return Promise.resolve(respond(d => repo.toggleSearchSubscription(d, b)));
+      const subSeller = /^\/api\/users\/([^/]+)\/subscribe$/.exec(path);
+      if (subSeller) return Promise.resolve(respond(d => repo.toggleSellerSubscribe(d, decodeURIComponent(subSeller[1]))));
       if (path === '/api/ads') return Promise.resolve(respond(d => repo.createAd(d, b)));
       const fav = /^\/api\/ads\/([^/]+)\/favorite$/.exec(path);
       if (fav) return Promise.resolve(respond(d => repo.toggleFavorite(d, decodeURIComponent(fav[1]))));
@@ -962,6 +1339,9 @@ window.API = {
   },
   del(path) {
     try {
+      if (path === '/api/notifications') return Promise.resolve(respond(d => repo.clearNotifications(d)));
+      const ss = /^\/api\/search-subscriptions\/([^/]+)$/.exec(path);
+      if (ss) return Promise.resolve(respond(d => repo.deleteSearchSubscription(d, decodeURIComponent(ss[1]))));
       const ad = /^\/api\/ads\/([^/]+)$/.exec(path);
       if (ad) return Promise.resolve(respond(d => repo.deleteAd(d, decodeURIComponent(ad[1]))));
       return Promise.reject(new Error('Неизвестный запрос: ' + path));
@@ -969,13 +1349,32 @@ window.API = {
   },
 };
 
-// EventSource в статике не нужен — мягкая заглушка, чтобы app.js не падал
+// Живая шина событий для статики (включая межоконные уведомления через BroadcastChannel)
 if (typeof window.EventSource === 'function') {
   const Native = window.EventSource;
   window.EventSource = function (url) {
     if (String(url).indexOf('/api/events') === -1) return new Native(url);
     const listeners = {};
-    return { addEventListener(t, f) { (listeners[t] = listeners[t] || []).push(f); }, close() {}, onerror: null };
+    const dispatch = (detail) => {
+      if (!detail || !detail.event) return;
+      const sid = getSession();
+      if (!sid || (Array.isArray(detail.userIds) && !detail.userIds.includes(sid))) return;
+      const fns = listeners[detail.event] || [];
+      const evt = { data: JSON.stringify(detail.payload || {}) };
+      fns.forEach((fn) => { try { fn(evt); } catch (e) {} });
+    };
+    const onWin = (e) => dispatch(e && e.detail);
+    const onBus = (e) => dispatch(e && e.data);
+    window.addEventListener('coffeeit:static-sse', onWin);
+    if (pushBus) pushBus.addEventListener('message', onBus);
+    return {
+      addEventListener(t, f) { (listeners[t] = listeners[t] || []).push(f); },
+      close() {
+        window.removeEventListener('coffeeit:static-sse', onWin);
+        if (pushBus) pushBus.removeEventListener('message', onBus);
+      },
+      onerror: null,
+    };
   };
 }
 '''
@@ -1219,7 +1618,7 @@ window.__KOPEIKINO_DEMO_RELATIVE__ = true;  // метки времени в де
         (target / '404.html').write_text(fallback, encoding='utf-8')
         for route in ('chats', 'deals', 'favorites', 'auth', 'new', 'my', 'me', 'ad', 'user', 'edit', 'pro'):
             (target / (route + '.html')).write_text(body, encoding='utf-8')
-        for asset in ('manifest.webmanifest', 'icon-180.png', 'icon-512.png'):
+        for asset in ('manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'sw.js'):
             src_asset = ROOT / 'public' / asset
             if src_asset.exists():
                 (target / asset).write_bytes(src_asset.read_bytes())
