@@ -325,28 +325,30 @@ function notifyAdminsUserActivity(u, kind) {
   if (!u || u.isAdmin) return;
   const d = db();
   const adminIds = (d.users || []).filter(x => x.isAdmin).map(x => x.id);
-  if (!adminIds.length) return;
-  publish(adminIds, 'admin_update', { userId: u.id, kind: kind || 'update', at: Date.now() });
-  if (kind === 'register') {
-    const provLabel = u.authProvider === 'yandex' ? 'Яндекс ID' : (u.authProvider === 'telegram' ? 'Telegram' : 'по номеру');
-    pushNotify(adminIds, {
-      category: 'reviews',
-      type: 'admin_user_registered',
-      title: `Новая регистрация: ${u.name}`,
-      body: `${u.phone} · г. ${u.city || '—'} (вход ${provLabel})`,
-      url: '/me?tab=admin',
-      tag: `adm-reg-${u.id}`,
-    });
-  } else if (kind === 'cabinet') {
-    pushNotify(adminIds, {
-      category: 'reviews',
-      type: 'admin_cabinet_saved',
-      title: `Обновлён личный кабинет: ${u.name}`,
-      body: `${u.phone} · г. ${u.city || '—'}${u.shopName ? ' · магазин «' + u.shopName + '»' : ''}${u.inn ? ' · ИНН ' + u.inn : ''}`,
-      url: '/me?tab=admin',
-      tag: `adm-cab-${u.id}`,
-    });
+  if (adminIds.length) {
+    publish(adminIds, 'admin_update', { userId: u.id, kind: kind || 'update', at: Date.now() });
+    if (kind === 'register') {
+      const provLabel = u.authProvider === 'yandex' ? 'Яндекс ID' : (u.authProvider === 'telegram' ? 'Telegram' : 'по номеру');
+      pushNotify(adminIds, {
+        category: 'reviews',
+        type: 'admin_user_registered',
+        title: `Новая регистрация: ${u.name}`,
+        body: `${u.phone} · г. ${u.city || '—'} (вход ${provLabel})`,
+        url: '/me?tab=admin',
+        tag: `adm-reg-${u.id}`,
+      });
+    } else if (kind === 'cabinet') {
+      pushNotify(adminIds, {
+        category: 'reviews',
+        type: 'admin_cabinet_saved',
+        title: `Обновлён личный кабинет: ${u.name}`,
+        body: `${u.phone} · г. ${u.city || '—'}${u.shopName ? ' · магазин «' + u.shopName + '»' : ''}${u.inn ? ' · ИНН ' + u.inn : ''}`,
+        url: '/me?tab=admin',
+        tag: `adm-cab-${u.id}`,
+      });
+    }
   }
+  save(true);
 }
 
 function dispatchAdPublishedNotifications(ad, authorUser) {
