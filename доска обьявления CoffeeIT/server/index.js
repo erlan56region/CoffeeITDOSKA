@@ -44,26 +44,7 @@ function getPublicBaseUrl(req) {
   return `${proto}://${host}`;
 }
 
-function formatSberLoginHint(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
-  let d = '';
-  if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) d = '7' + digits.slice(1);
-  else if (digits.length === 10) d = '7' + digits;
-  if (/^7([349]\d{2}|8[0-7]\d)(\d{7})$/.test(d)) return d;
-  return '';
-}
-
-function decodeJwtPayload(jwt) {
-  try {
-    const parts = String(jwt || '').split('.');
-    if (parts.length < 2) return null;
-    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-  } catch (e) {
-    return null;
-  }
-}
-
-function sberHttpsRequest(targetUrl, opts = {}, bodyStr = '') {
+function httpsJsonRequest(targetUrl, opts = {}, bodyStr = '') {
   return new Promise((resolve, reject) => {
     const parsed = new URL(targetUrl);
     const reqOpts = {
@@ -76,24 +57,6 @@ function sberHttpsRequest(targetUrl, opts = {}, bodyStr = '') {
       timeout: 12000,
     };
     if (bodyStr) reqOpts.headers['Content-Length'] = Buffer.byteLength(bodyStr);
-    if (process.env.SBER_CERT_PATH && fs.existsSync(process.env.SBER_CERT_PATH)) {
-      reqOpts.cert = fs.readFileSync(process.env.SBER_CERT_PATH);
-    }
-    if (process.env.SBER_KEY_PATH && fs.existsSync(process.env.SBER_KEY_PATH)) {
-      reqOpts.key = fs.readFileSync(process.env.SBER_KEY_PATH);
-    }
-    if (process.env.SBER_PFX_PATH && fs.existsSync(process.env.SBER_PFX_PATH)) {
-      reqOpts.pfx = fs.readFileSync(process.env.SBER_PFX_PATH);
-    }
-    if (process.env.SBER_CERT_PASSPHRASE) {
-      reqOpts.passphrase = process.env.SBER_CERT_PASSPHRASE;
-    }
-    if (process.env.SBER_CA_PATH && fs.existsSync(process.env.SBER_CA_PATH)) {
-      reqOpts.ca = fs.readFileSync(process.env.SBER_CA_PATH);
-    }
-    if (process.env.SBER_TLS_REJECT_UNAUTHORIZED === 'false') {
-      reqOpts.rejectUnauthorized = false;
-    }
     const r = https.request(reqOpts, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
@@ -109,6 +72,45 @@ function sberHttpsRequest(targetUrl, opts = {}, bodyStr = '') {
     if (bodyStr) r.write(bodyStr);
     r.end();
   });
+}
+
+function verifyTelegramLoginPayload(data, botToken) {
+  if (!data || !botToken || !data.hash || !data.id || !data.auth_date) return false;
+  const authDate = Number(data.auth_date);
+  if (!Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 86400) return false;
+  const checkStr = Object.keys(data)
+    .filter((k) => k !== 'hash' && data[k] !== undefined && data[k] !== null && data[k] !== '')
+    .sort()
+    .map((k) => `${k}=${data[k]}`)
+    .join('\n');
+  const secretKey = crypto.createHash('sha256').update(botToken).digest();
+  const expected = crypto.createHmac('sha256', secretKey).update(checkStr).digest('hex');
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(String(data.hash), 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function verifyTelegramWebAppInitData(initDataStr, botToken) {
+  if (!initDataStr || !botToken) return null;
+  const sp = new URLSearchParams(String(initDataStr));
+  const hash = sp.get('hash') || '';
+  if (!hash) return null;
+  const pairs = [];
+  for (const [k, v] of sp.entries()) {
+    if (k !== 'hash') pairs.push(`${k}=${v}`);
+  }
+  pairs.sort();
+  const checkStr = pairs.join('\n');
+  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+  const expected = crypto.createHmac('sha256', secretKey).update(checkStr).digest('hex');
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(hash, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    return JSON.parse(sp.get('user') || 'null');
+  } catch (e) {
+    return null;
+  }
 }
 
 async function tgApi(botToken, method, payload) {
@@ -269,202 +271,140 @@ async function api(req, res, pathname, query) {
     });
   }
 
-  /* --- авторизация (реальный OIDC Сбер ID + OAuth 2.0 Яндекс ID + вход по паролю) --- */
+  /* --- авторизация (реальный OAuth 2.0 Яндекс ID + реальный Telegram Login / Mini App + вход по паролю) --- */
   if (resource === 'auth') {
     const baseUrl = getPublicBaseUrl(req);
-    const sberEnv = (process.env.SBER_ENV || 'prod').toLowerCase() === 'sandbox' ? 'sandbox' : 'prod';
-    const sberAuthUrl = sberEnv === 'sandbox'
-      ? 'https://id-sb.sber.ru/CSAFront/oidc/authorize.do'
-      : 'https://id.sber.ru/CSAFront/oidc/authorize.do';
-    const sberApiBase = sberEnv === 'sandbox'
-      ? 'https://oauth-sb.sber.ru'
-      : 'https://oauth.sber.ru';
-    const sberClientId = String(process.env.SBER_CLIENT_ID || '').trim();
-    const sberClientSecret = String(process.env.SBER_CLIENT_SECRET || '').trim();
-    const sberScope = String(process.env.SBER_SCOPE || 'openid name mobile email').trim();
-    const sberRedirectUri = `${baseUrl}/api/auth/sber/callback`;
-
     const yandexClientId = String(process.env.YANDEX_CLIENT_ID || '').trim();
     const yandexClientSecret = String(process.env.YANDEX_CLIENT_SECRET || '').trim();
     const yandexRedirectUri = `${baseUrl}/api/auth/yandex/callback`;
 
+    const tgBotToken = String(process.env.TG_BOT_TOKEN || '').trim();
+    const tgBotUsername = String(process.env.TG_BOT_USERNAME || '').replace(/^@/, '').trim();
+    const tgBotId = (tgBotToken.includes(':') ? tgBotToken.split(':')[0] : String(process.env.TG_BOT_ID || '')).replace(/\D/g, '');
+    const tgRedirectUri = `${baseUrl}/auth`;
+
+    const signInTelegramProfile = (tgProfile) => {
+      const telegramId = String(tgProfile.id || '').trim();
+      if (!telegramId) throw new Error('Telegram не вернул идентификатор пользователя');
+      const fullName = [tgProfile.first_name, tgProfile.last_name].filter(Boolean).join(' ').trim()
+        || tgProfile.username
+        || 'Пользователь Telegram';
+      const username = String(tgProfile.username || '').replace(/^@/, '').trim();
+      const photoUrl = String(tgProfile.photo_url || '').trim() || null;
+
+      const d = db();
+      let u = d.users.find((x) => x.telegramId === telegramId);
+      if (!u) {
+        u = {
+          id: require('./db').id('u_'),
+          name: fullName,
+          phone: '+7000' + String(telegramId).padStart(7, '0').slice(-7),
+          password: S.hashPassword(crypto.randomBytes(24).toString('hex')),
+          city: 'Москва',
+          about: '',
+          avatar: photoUrl,
+          ratingSum: 0,
+          ratingCount: 0,
+          createdAt: Date.now(),
+          verified: true,
+          telegramId,
+          telegramUsername: username,
+          authProvider: 'telegram',
+        };
+        d.users.push(u);
+      } else {
+        u.telegramId = telegramId;
+        if (username) u.telegramUsername = username;
+        if (photoUrl && !u.avatar) u.avatar = photoUrl;
+        u.verified = true;
+        if (!u.authProvider || u.authProvider === 'phone') u.authProvider = 'telegram';
+      }
+      const sid = S.login(u);
+      save();
+      res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+      return u;
+    };
+
     if (a1 === 'providers' && method === 'GET') {
       return json(res, 200, {
         serverMode: true,
-        sber: {
-          configured: Boolean(sberClientId && sberClientSecret),
-          env: sberEnv,
-          authorizeEndpoint: sberAuthUrl,
-          redirectUri: sberRedirectUri,
-          scope: sberScope,
-        },
         yandex: {
           configured: Boolean(yandexClientId && yandexClientSecret),
           clientId: yandexClientId || null,
           authorizeEndpoint: 'https://oauth.yandex.ru/authorize',
           redirectUri: yandexRedirectUri,
         },
+        telegram: {
+          configured: Boolean(tgBotToken && tgBotId),
+          botId: tgBotId || null,
+          botUsername: tgBotUsername || null,
+          authorizeEndpoint: 'https://oauth.telegram.org/auth',
+          redirectUri: tgRedirectUri,
+        },
       });
     }
 
-    /* 1. Старт реальной OIDC-авторизации Сбер ID (в т.ч. по номеру телефона через login_hint) */
-    if (a1 === 'sber' && a2 === 'start' && method === 'GET') {
-      const rawPhone = query.get('login_hint') || query.get('phone') || '';
-      const loginHint = formatSberLoginHint(rawPhone);
-      if (!sberClientId || !sberClientSecret) {
-        const qErr = new URLSearchParams({ oauth_setup: 'sber' });
-        if (loginHint) qErr.set('phone', '+' + loginHint);
-        res.writeHead(302, { Location: `/auth?${qErr.toString()}` });
+    /* 1. Старт реальной авторизации через Telegram (oauth.telegram.org/auth) */
+    if (a1 === 'telegram' && a2 === 'start' && method === 'GET') {
+      if (!tgBotId) {
+        res.writeHead(302, { Location: '/auth?oauth_setup=telegram' });
         return res.end();
       }
-      const state = crypto.randomBytes(24).toString('hex');
-      const nonce = crypto.randomBytes(24).toString('hex');
-      const codeVerifier = crypto.randomBytes(32).toString('base64url');
-      const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
-      oidcSessions.set(state, {
-        provider: 'sber',
-        nonce,
-        codeVerifier,
-        returnTo: query.get('return_to') || '/',
-        createdAt: Date.now(),
-      });
       const params = new URLSearchParams({
-        response_type: 'code',
-        client_type: 'PRIVATE',
-        client_id: sberClientId,
-        redirect_uri: sberRedirectUri,
-        scope: sberScope,
-        state,
-        nonce,
-        code_challenge: codeChallenge,
-        code_challenge_method: 'S256',
-        app: 'false',
+        bot_id: tgBotId,
+        origin: baseUrl,
+        embed: '0',
+        request_access: 'write',
+        return_to: tgRedirectUri,
       });
-      if (loginHint) {
-        params.set('login_hint', loginHint);
-        params.set('loginHint', loginHint);
-      }
-      res.writeHead(302, { Location: `${sberAuthUrl}?${params.toString()}` });
+      res.writeHead(302, { Location: `https://oauth.telegram.org/auth?${params.toString()}` });
       return res.end();
     }
 
-    /* 2. Callback от Сбер ID: обмен code -> access_token / id_token -> userinfo -> вход */
-    if (a1 === 'sber' && a2 === 'callback' && method === 'GET') {
-      const errCode = query.get('error');
-      if (errCode) {
-        const desc = query.get('error_description') || errCode;
-        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent('Сбер ID: ' + desc)}` });
+    /* 2. Callback от Telegram Login Widget (GET /api/auth/telegram/callback?id=...&hash=...) */
+    if (a1 === 'telegram' && a2 === 'callback' && method === 'GET') {
+      if (!tgBotToken) {
+        res.writeHead(302, { Location: '/auth?oauth_setup=telegram' });
         return res.end();
       }
-      const code = query.get('code') || '';
-      const state = query.get('state') || '';
-      const sess = oidcSessions.get(state);
-      oidcSessions.delete(state);
-      if (!code || !sess || sess.provider !== 'sber' || Date.now() - sess.createdAt > 10 * 60 * 1000) {
-        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent('Сессия авторизации Сбер ID истекла, попробуйте снова')}` });
+      const payload = Object.fromEntries(query.entries());
+      if (!verifyTelegramLoginPayload(payload, tgBotToken)) {
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent('Подпись данных Telegram не прошла криптографическую проверку HMAC-SHA-256')}` });
         return res.end();
       }
       try {
-        const rquid = crypto.randomBytes(16).toString('hex');
-        const formBody = new URLSearchParams({
-          grant_type: 'authorization_code',
-          code,
-          client_id: sberClientId,
-          client_secret: sberClientSecret,
-          redirect_uri: sberRedirectUri,
-          code_verifier: sess.codeVerifier,
-        }).toString();
-
-        const tokRes = await sberHttpsRequest(
-          `${sberApiBase}/ru/prod/tokens/v2/oidc`,
-          {
-            method: 'POST',
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/x-www-form-urlencoded',
-              rquid,
-              RqUID: rquid,
-            },
-          },
-          formBody
-        );
-        if (tokRes.status < 200 || tokRes.status >= 300 || !tokRes.data || !tokRes.data.access_token) {
-          throw new Error((tokRes.data && (tokRes.data.error_description || tokRes.data.error)) || `Ошибка получения токена Сбер ID (HTTP ${tokRes.status})`);
-        }
-        const { access_token: accessToken, id_token: idToken } = tokRes.data;
-        const idClaims = decodeJwtPayload(idToken) || {};
-        if (idClaims.nonce && idClaims.nonce !== sess.nonce) {
-          throw new Error('Несовпадение параметра безопасности nonce в ответе Сбер ID');
-        }
-
-        const infoRquid = crypto.randomBytes(16).toString('hex');
-        const infoRes = await sberHttpsRequest(`${sberApiBase}/ru/prod/sberbankid/v2.1/userinfo`, {
-          method: 'GET',
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${accessToken}`,
-            'x-introspect-rquid': infoRquid,
-            rquid: infoRquid,
-          },
-        });
-        const profile = Object.assign({}, idClaims, (infoRes && infoRes.data) || {});
-
-        // Шаг 4 чек-листа Сбер ID: подтверждение успешного завершения авторизации
-        const doneRquid = crypto.randomBytes(16).toString('hex');
-        sberHttpsRequest(`${sberApiBase}/api/v2/auth/completed`, {
-          method: 'GET',
-          headers: { rquid: doneRquid, Authorization: `Bearer ${accessToken}` },
-        }).catch(() => {});
-
-        const sberSub = String(profile.sub || '').trim();
-        const normPhone = S.normalizePhone(profile.phone_number || profile.mobile || '');
-        const fullName = [profile.given_name, profile.family_name].filter(Boolean).join(' ').trim()
-          || String(profile.name || '').trim()
-          || 'Пользователь Сбер ID';
-        if (!sberSub && !normPhone) {
-          throw new Error('Сбер ID не вернул идентификатор или номер телефона (проверьте scope openid name mobile)');
-        }
-
-        const d = db();
-        let u = d.users.find(x => (sberSub && x.sberSub === sberSub) || (normPhone && x.phone === normPhone));
-        if (!u) {
-          u = {
-            id: require('./db').id('u_'),
-            name: fullName,
-            phone: normPhone || ('+7000' + String(Date.now()).slice(-7)),
-            password: S.hashPassword(crypto.randomBytes(24).toString('hex')),
-            city: 'Москва',
-            about: '',
-            avatar: null,
-            ratingSum: 0,
-            ratingCount: 0,
-            createdAt: Date.now(),
-            verified: true,
-            sberVerified: true,
-            sberSub: sberSub || undefined,
-            authProvider: 'sber',
-          };
-          d.users.push(u);
-        } else {
-          if (sberSub) u.sberSub = sberSub;
-          if (normPhone && !d.users.some(x => x.phone === normPhone && x.id !== u.id)) u.phone = normPhone;
-          if (fullName && (!u.name || u.name.startsWith('Пользователь'))) u.name = fullName;
-          u.verified = true;
-          u.sberVerified = true;
-          if (!u.authProvider || u.authProvider === 'phone') u.authProvider = 'sber';
-        }
-        const sid = S.login(u);
-        save();
-        res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
-        res.writeHead(302, { Location: '/?auth_ok=sber' });
+        signInTelegramProfile(payload);
+        res.writeHead(302, { Location: '/?auth_ok=telegram' });
         return res.end();
       } catch (err) {
-        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent(err.message || 'Ошибка входа через Сбер ID')}` });
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent(err.message || 'Ошибка входа через Telegram')}` });
         return res.end();
       }
     }
 
-    /* 3. Старт реальной OAuth 2.0 + PKCE авторизации Яндекс ID */
+    /* 3. Проверка криптографической подписи Telegram (#tgAuthResult от oauth.telegram.org или Telegram Mini App initData) */
+    if (a1 === 'telegram' && a2 === 'verify' && method === 'POST') {
+      const b = await readBody(req);
+      if (!tgBotToken) {
+        return json(res, 400, { error: 'На сервере не задан TG_BOT_TOKEN в .env для проверки подписи Telegram' });
+      }
+      let tgProfile = null;
+      if (b.initData) {
+        tgProfile = verifyTelegramWebAppInitData(b.initData, tgBotToken);
+        if (!tgProfile) return json(res, 401, { error: 'Подпись Telegram Mini App недействительна' });
+      } else if (b.authData && typeof b.authData === 'object') {
+        if (!verifyTelegramLoginPayload(b.authData, tgBotToken)) {
+          return json(res, 401, { error: 'Подпись Telegram Login не прошла проверку HMAC-SHA-256' });
+        }
+        tgProfile = b.authData;
+      } else {
+        return json(res, 400, { error: 'Не переданы данные авторизации Telegram' });
+      }
+      const u = signInTelegramProfile(tgProfile);
+      return json(res, 200, { user: S.publicUser(u) });
+    }
+
+    /* 4. Старт реальной OAuth 2.0 + PKCE авторизации Яндекс ID */
     if (a1 === 'yandex' && a2 === 'start' && method === 'GET') {
       if (!yandexClientId || !yandexClientSecret) {
         res.writeHead(302, { Location: '/auth?oauth_setup=yandex' });
@@ -492,7 +432,7 @@ async function api(req, res, pathname, query) {
       return res.end();
     }
 
-    /* 4. Callback от Яндекс ID: обмен code -> access_token -> login.yandex.ru/info -> вход */
+    /* 5. Callback от Яндекс ID: обмен code -> access_token -> login.yandex.ru/info -> вход */
     if (a1 === 'yandex' && a2 === 'callback' && method === 'GET') {
       const errCode = query.get('error');
       if (errCode) {
@@ -516,7 +456,7 @@ async function api(req, res, pathname, query) {
           client_secret: yandexClientSecret,
           code_verifier: sess.codeVerifier,
         }).toString();
-        const tokRes = await sberHttpsRequest(
+        const tokRes = await httpsJsonRequest(
           'https://oauth.yandex.ru/token',
           {
             method: 'POST',
@@ -530,7 +470,7 @@ async function api(req, res, pathname, query) {
         if (tokRes.status < 200 || tokRes.status >= 300 || !tokRes.data || !tokRes.data.access_token) {
           throw new Error((tokRes.data && (tokRes.data.error_description || tokRes.data.error)) || 'Ошибка получения токена Яндекс ID');
         }
-        const infoRes = await sberHttpsRequest('https://login.yandex.ru/info?format=json', {
+        const infoRes = await httpsJsonRequest('https://login.yandex.ru/info?format=json', {
           method: 'GET',
           headers: {
             Accept: 'application/json',
@@ -563,7 +503,6 @@ async function api(req, res, pathname, query) {
             ratingCount: 0,
             createdAt: Date.now(),
             verified: Boolean(normPhone),
-            sberVerified: false,
             yandexId,
             authProvider: 'yandex',
           };
@@ -584,12 +523,12 @@ async function api(req, res, pathname, query) {
       }
     }
 
-    /* 5. Проверка реального OAuth-токена Яндекс ID (когда токен получен через браузерный редирект) */
+    /* 6. Проверка реального OAuth-токена Яндекс ID (когда токен получен через браузерный редирект) */
     if (a1 === 'yandex' && a2 === 'token' && method === 'POST') {
       const b = await readBody(req);
       const accessToken = String(b.accessToken || '').trim();
       if (!accessToken) return json(res, 400, { error: 'Не передан токен Яндекс ID' });
-      const infoRes = await sberHttpsRequest('https://login.yandex.ru/info?format=json', {
+      const infoRes = await httpsJsonRequest('https://login.yandex.ru/info?format=json', {
         method: 'GET',
         headers: { Accept: 'application/json', Authorization: `OAuth ${accessToken}` },
       });
@@ -618,7 +557,6 @@ async function api(req, res, pathname, query) {
           ratingCount: 0,
           createdAt: Date.now(),
           verified: Boolean(normPhone),
-          sberVerified: false,
           yandexId,
           authProvider: 'yandex',
         };
@@ -649,7 +587,6 @@ async function api(req, res, pathname, query) {
         city: String(b.city || 'Москва'), about: '', avatar: null,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
         verified: false,
-        sberVerified: false,
         authProvider: 'phone',
       };
       d.users.push(u);

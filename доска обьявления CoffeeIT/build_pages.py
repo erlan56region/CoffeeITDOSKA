@@ -241,7 +241,7 @@ const repo = {
     if (d.users.some(u => u.phone === phone)) { const e = new Error('Такой номер уже зарегистрирован'); e.status = 409; throw e; }
     const u = { id: this.nextId('u_'), name, phone, password: hashPass(password), city: String(body.city || 'Москва'),
       about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-      verified: false, sberVerified: false, authProvider: 'phone' };
+      verified: false, authProvider: 'phone' };
     d.users.push(u);
     writeData(d);
     setSession(u.id);
@@ -273,12 +273,62 @@ const repo = {
           ? 'https://avatars.yandex.net/get-yapic/' + info.default_avatar_id + '/islands-200'
           : null,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-        verified: Boolean(normPhone), sberVerified: false, yandexId, authProvider: 'yandex',
+        verified: Boolean(normPhone), yandexId, authProvider: 'yandex',
       };
       d.users.push(u);
     } else {
       u.yandexId = yandexId;
       if (normPhone) u.verified = true;
+    }
+    writeData(d);
+    setSession(u.id);
+    return { user: publicUser(u) };
+  },
+
+  telegramVerifyLogin(body) {
+    let tgProfile = null;
+    if (body && body.authData && typeof body.authData === 'object') {
+      const ad = body.authData;
+      const authDate = Number(ad.auth_date || 0);
+      if (!ad.id || !ad.hash || !/^[0-9a-f]{64}$/i.test(String(ad.hash)) || Math.abs(Date.now() / 1000 - authDate) > 86400) {
+        const e = new Error('Данные авторизации Telegram устарели или некорректны');
+        e.status = 401;
+        throw e;
+      }
+      tgProfile = ad;
+    } else if (body && body.webAppUser && typeof body.webAppUser === 'object' && body.webAppUser.id) {
+      tgProfile = body.webAppUser;
+    } else {
+      const e = new Error('Не переданы данные авторизации Telegram');
+      e.status = 400;
+      throw e;
+    }
+    const d = readData();
+    const telegramId = String(tgProfile.id);
+    const fullName = [tgProfile.first_name, tgProfile.last_name].filter(Boolean).join(' ').trim()
+      || tgProfile.username
+      || 'Пользователь Telegram';
+    const username = String(tgProfile.username || '').replace(/^@/, '').trim();
+    const photoUrl = String(tgProfile.photo_url || '').trim() || null;
+    let u = d.users.find(x => x.telegramId === telegramId);
+    if (!u) {
+      u = {
+        id: this.nextId('u_'),
+        name: fullName,
+        phone: '+7000' + String(telegramId).padStart(7, '0').slice(-7),
+        password: hashPass('tg_oauth_' + telegramId),
+        city: 'Москва',
+        about: '',
+        avatar: photoUrl,
+        ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        verified: true, telegramId, telegramUsername: username, authProvider: 'telegram',
+      };
+      d.users.push(u);
+    } else {
+      u.telegramId = telegramId;
+      if (username) u.telegramUsername = username;
+      if (photoUrl && !u.avatar) u.avatar = photoUrl;
+      u.verified = true;
     }
     writeData(d);
     setSession(u.id);
@@ -586,7 +636,7 @@ function publicUser(u) {
   if (!u) return null;
   return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, avatar: u.avatar,
     createdAt: u.createdAt, verified: u.verified,
-    sberVerified: !!u.sberVerified, authProvider: u.authProvider || 'phone',
+    authProvider: u.authProvider || 'phone', telegramUsername: u.telegramUsername || '',
     isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,
     shopName: u.shopName || '', shopHours: u.shopHours || '',
     rating: u.ratingCount ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : null, reviews: u.ratingCount };
@@ -702,17 +752,17 @@ window.API = {
         const base = window.location.origin + (window.__BASE_PATH__ || '');
         return Promise.resolve({
           serverMode: false,
-          sber: {
-            configured: false,
-            env: 'prod',
-            authorizeEndpoint: 'https://id.sber.ru/CSAFront/oidc/authorize.do',
-            redirectUri: base + '/auth',
-            scope: 'openid name mobile email',
-          },
           yandex: {
             configured: false,
             clientId: null,
             authorizeEndpoint: 'https://oauth.yandex.ru/authorize',
+            redirectUri: base + '/auth',
+          },
+          telegram: {
+            configured: false,
+            botId: null,
+            botUsername: null,
+            authorizeEndpoint: 'https://oauth.telegram.org/auth',
             redirectUri: base + '/auth',
           },
         });
@@ -738,6 +788,7 @@ window.API = {
       if (path === '/api/auth/login') return Promise.resolve(repo.login(readData(), b));
       if (path === '/api/auth/register') return Promise.resolve(repo.register(readData(), b));
       if (path === '/api/auth/yandex/token') return repo.yandexTokenLogin(b);
+      if (path === '/api/auth/telegram/verify') return Promise.resolve(repo.telegramVerifyLogin(b));
       if (path === '/api/auth/logout') return Promise.resolve(repo.logout());
       if (path === '/api/ads') return Promise.resolve(respond(d => repo.createAd(d, b)));
       const fav = /^\/api\/ads\/([^/]+)\/favorite$/.exec(path);

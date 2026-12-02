@@ -1702,12 +1702,12 @@
   function getLocalOAuthConfig() {
     try {
       return Object.assign(
-        { sberClientId: '', sberEnv: 'prod', sberBackendUrl: '', yandexClientId: '' },
+        { yandexClientId: '', telegramBotId: '', telegramBotUsername: '', backendUrl: '' },
         window.COFFEEIT_OAUTH || {},
         JSON.parse(localStorage.getItem(OAUTH_CFG_KEY) || '{}')
       );
     } catch (e) {
-      return { sberClientId: '', sberEnv: 'prod', sberBackendUrl: '', yandexClientId: '' };
+      return { yandexClientId: '', telegramBotId: '', telegramBotUsername: '', backendUrl: '' };
     }
   }
 
@@ -1715,12 +1715,11 @@
     try { localStorage.setItem(OAUTH_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
   }
 
-  function toSberLoginHint(raw) {
-    const digits = String(raw || '').replace(/\D/g, '');
-    let d = '';
-    if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) d = '7' + digits.slice(1);
-    else if (digits.length === 10) d = '7' + digits;
-    return /^7([349]\d{2}|8[0-7]\d)(\d{7})$/.test(d) ? d : '';
+  function extractTelegramBotId(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const prefix = s.includes(':') ? s.split(':')[0] : s;
+    return /^\d{5,15}$/.test(prefix) ? prefix : '';
   }
 
   function formatRuPhoneMask(val) {
@@ -1746,17 +1745,6 @@
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
-  async function generatePkcePair() {
-    const verifier = randomBase64Url(32);
-    const data = new TextEncoder().encode(verifier);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    const bytes = new Uint8Array(digest);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    const challenge = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    return { verifier, challenge };
-  }
-
   async function getAuthProvidersInfo() {
     try {
       return await API.get('/api/auth/providers');
@@ -1764,78 +1752,16 @@
       const base = location.origin + (window.__BASE_PATH__ || '');
       return {
         serverMode: false,
-        sber: { configured: false, env: 'prod', redirectUri: base + '/auth' },
         yandex: { configured: false, clientId: null, redirectUri: base + '/auth' },
+        telegram: { configured: false, botId: null, botUsername: null, redirectUri: base + '/auth' },
       };
     }
-  }
-
-  async function startRealSberOidc(rawPhone) {
-    const loginHint = rawPhone ? toSberLoginHint(rawPhone) : '';
-    if (rawPhone && !loginHint) {
-      toast('Введите корректный российский номер +7 (9XX) XXX-XX-XX', 'err');
-      return;
-    }
-    const providers = await getAuthProvidersInfo();
-    const cfg = getLocalOAuthConfig();
-    const extBackend = String(cfg.sberBackendUrl || '').trim().replace(/\/+$/, '');
-
-    // 1. Боевой серверный редирект (Node-сервер с SBER_CLIENT_ID + SBER_CLIENT_SECRET или внешний API)
-    if ((providers.serverMode && providers.sber && providers.sber.configured) || extBackend) {
-      const base = extBackend || '';
-      const qs = new URLSearchParams();
-      if (loginHint) qs.set('login_hint', loginHint);
-      location.href = `${base}/api/auth/sber/start${qs.toString() ? '?' + qs.toString() : ''}`;
-      return;
-    }
-
-    // 2. Прямой OIDC + PKCE (S256) редирект на официальный id.sber.ru при указанном SBER_CLIENT_ID
-    const clientId = String(cfg.sberClientId || '').trim();
-    if (clientId) {
-      const env = cfg.sberEnv === 'sandbox' ? 'sandbox' : 'prod';
-      const authEndpoint = env === 'sandbox'
-        ? 'https://id-sb.sber.ru/CSAFront/oidc/authorize.do'
-        : 'https://id.sber.ru/CSAFront/oidc/authorize.do';
-      const redirectUri = location.origin + (window.__BASE_PATH__ || '') + '/auth';
-      const stateVal = randomBase64Url(18);
-      const nonceVal = randomBase64Url(18);
-      const pkce = await generatePkcePair();
-      try {
-        sessionStorage.setItem('coffeeit:sber_oidc_pkce', JSON.stringify({
-          state: stateVal,
-          nonce: nonceVal,
-          codeVerifier: pkce.verifier,
-          redirectUri,
-        }));
-      } catch (e) {}
-      const params = new URLSearchParams({
-        response_type: 'code',
-        client_type: 'PRIVATE',
-        client_id: clientId,
-        redirect_uri: redirectUri,
-        scope: 'openid name mobile email',
-        state: stateVal,
-        nonce: nonceVal,
-        code_challenge: pkce.challenge,
-        code_challenge_method: 'S256',
-        app: 'false',
-      });
-      if (loginHint) {
-        params.set('login_hint', loginHint);
-        params.set('loginHint', loginHint);
-      }
-      location.href = `${authEndpoint}?${params.toString()}`;
-      return;
-    }
-
-    // 3. Ключ ещё не прописан — открываем честное окно подключения реального Client ID (без имитации)
-    openOAuthSetupModal('sber', rawPhone);
   }
 
   async function startRealYandexOAuth() {
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
-    const extBackend = String(cfg.sberBackendUrl || '').trim().replace(/\/+$/, '');
+    const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
 
     // 1. Боевой серверный OAuth 2.0 + PKCE редирект
     if (providers.serverMode && providers.yandex && providers.yandex.configured) {
@@ -1847,7 +1773,7 @@
       return;
     }
 
-    // 2. Реальный браузерный OAuth 2.0 редирект на oauth.yandex.ru (работает в т.ч. на статическом GitHub Pages!)
+    // 2. Реальный браузерный OAuth 2.0 редирект на oauth.yandex.ru (работает в т.ч. на GitHub Pages!)
     const clientId = String(cfg.yandexClientId || (providers.yandex && providers.yandex.clientId) || '').trim();
     if (clientId) {
       const redirectUri = location.origin + (window.__BASE_PATH__ || '') + '/auth';
@@ -1867,65 +1793,130 @@
     openOAuthSetupModal('yandex');
   }
 
-  async function openOAuthSetupModal(focusProvider = 'sber', pendingPhone = '') {
+  async function startRealTelegramAuth() {
+    // 1. Если сайт уже открыт внутри Telegram Mini App — мгновенный вход по данным Telegram WebApp
+    const tgApp = window.Telegram && window.Telegram.WebApp;
+    if (tgApp && tgApp.initDataUnsafe && tgApp.initDataUnsafe.user && tgApp.initDataUnsafe.user.id) {
+      try {
+        await API.post('/api/auth/telegram/verify', {
+          initData: tgApp.initData || '',
+          webAppUser: tgApp.initDataUnsafe.user,
+        });
+        saveConsentLog('telegram', String(tgApp.initDataUnsafe.user.id));
+        await loadMe(true);
+        toast('Вход через Telegram выполнен!');
+        navigate('/');
+        return;
+      } catch (err) {
+        toast(err.message || 'Ошибка проверки подписи Telegram Mini App', 'err');
+      }
+    }
+
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const extBackend = String(cfg.backendUrl || '').trim().replace(/\/+$/, '');
+
+    // 2. Серверный редирект на oauth.telegram.org/auth
+    if (providers.serverMode && providers.telegram && providers.telegram.configured) {
+      location.href = '/api/auth/telegram/start';
+      return;
+    }
+    if (extBackend && !cfg.telegramBotId) {
+      location.href = `${extBackend}/api/auth/telegram/start`;
+      return;
+    }
+
+    // 3. Прямой браузерный редирект на официальный шлюз https://oauth.telegram.org/auth
+    const botId = extractTelegramBotId(cfg.telegramBotId || (providers.telegram && providers.telegram.botId) || '');
+    if (botId) {
+      const returnTo = location.origin + (window.__BASE_PATH__ || '') + '/auth';
+      const params = new URLSearchParams({
+        bot_id: botId,
+        origin: location.origin,
+        embed: '0',
+        request_access: 'write',
+        return_to: returnTo,
+      });
+      location.href = `https://oauth.telegram.org/auth?${params.toString()}`;
+      return;
+    }
+
+    // 4. Бот ещё не указан — открываем окно подключения Telegram-бота (@BotFather) и Яндекс ID
+    openOAuthSetupModal('telegram');
+  }
+
+  async function mountTelegramWidgetIfConfigured() {
+    const slot = $('#tg-widget-slot');
+    if (!slot) return;
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const botUsername = String(cfg.telegramBotUsername || (providers.telegram && providers.telegram.botUsername) || '')
+      .replace(/^@/, '')
+      .trim();
+    if (!botUsername) {
+      slot.hidden = true;
+      slot.innerHTML = '';
+      return;
+    }
+    window.__onTelegramWidgetAuth = async (user) => {
+      try {
+        await API.post('/api/auth/telegram/verify', { authData: user });
+        saveConsentLog('telegram', String(user && user.id));
+        await loadMe(true);
+        toast('Вход через Telegram выполнен!');
+        navigate('/');
+      } catch (err) {
+        toast(err.message || 'Ошибка входа через Telegram', 'err');
+      }
+    };
+    slot.innerHTML = '';
+    slot.hidden = false;
+    const sc = document.createElement('script');
+    sc.async = true;
+    sc.src = 'https://telegram.org/js/telegram-widget.js?22';
+    sc.setAttribute('data-telegram-login', botUsername);
+    sc.setAttribute('data-size', 'large');
+    sc.setAttribute('data-radius', '12');
+    sc.setAttribute('data-request-access', 'write');
+    if (providers.serverMode && providers.telegram && providers.telegram.configured) {
+      sc.setAttribute('data-auth-url', location.origin + '/api/auth/telegram/callback');
+    } else {
+      sc.setAttribute('data-onauth', '__onTelegramWidgetAuth(user)');
+    }
+    slot.appendChild(sc);
+  }
+
+  async function openOAuthSetupModal(focusProvider = 'yandex') {
     const providers = await getAuthProvidersInfo();
     const cfg = getLocalOAuthConfig();
     const pageAuthUrl = location.origin + (window.__BASE_PATH__ || '') + '/auth';
-    const sberCb = providers.serverMode
-      ? (providers.sber && providers.sber.redirectUri) || (location.origin + '/api/auth/sber/callback')
-      : pageAuthUrl;
     const yandexCb = providers.serverMode
       ? (providers.yandex && providers.yandex.redirectUri) || (location.origin + '/api/auth/yandex/callback')
       : pageAuthUrl;
+    const currentDomain = location.hostname || 'ваш-домен.ru';
 
     openModal({
-      title: 'Подключение реального Сбер ID и Яндекс ID',
+      title: 'Подключение Яндекс ID и Telegram',
       body: `
         <form id="oauth-real-cfg-form" style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.5">
-          <div class="sber-modal-banner">
-            <span class="auth-provider-ico sber">✓</span>
+          <div class="tg-modal-banner">
+            <span class="auth-provider-ico telegram">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M21.9 4.6c.3-1.2-.8-2.2-2-1.7L2.6 9.6c-1.3.5-1.2 2.4.1 2.8l4.4 1.4 1.7 5.2c.3 1 1.6 1.3 2.3.5l2.5-2.6 4.7 3.5c1 .7 2.4.2 2.7-1l2.9-14.8ZM8.4 13.1l9.1-5.7c.2-.1.4.2.2.3l-7.6 6.9-.3 3.3-1.4-4.8Z"/></svg>
+            </span>
             <div>
-              <b>Боевая OIDC / OAuth 2.0 интеграция (без имитации)</b>
-              <div class="small muted">Сайт формирует реальные запросы PKCE S256 на <code>id.sber.ru</code> (с <code>login_hint</code> для подтверждения номера) и <code>oauth.yandex.ru</code>. Укажите ваши <b>Client ID</b> ниже или в файле <code>.env</code> на сервере.</div>
+              <b>Реальный вход без ИП/ООО (бесплатно за 2 минуты)</b>
+              <div class="small muted">Яндекс ID (<code>oauth.yandex.ru</code>) и Telegram (<code>oauth.telegram.org</code>) бесплатно выдают ключи любому владельцу сайта и работают в т.ч. на GitHub Pages.</div>
             </div>
           </div>
 
           <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <b>1. Сбер ID (id.sber.ru · OIDC + PKCE)</b>
-              <span class="pill ${(providers.sber && providers.sber.configured) || cfg.sberClientId ? 'green' : ''}">
-                ${(providers.sber && providers.sber.configured) ? 'Сервер подключён' : cfg.sberClientId ? 'Client ID задан' : 'Нужен Client ID'}
-              </span>
-            </div>
-            <div class="small muted">Портал подключения: <code>developers.sber.ru/studio</code> → Сбер ID. Redirect URI для вставки в кабинет Сбера:</div>
-            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(sberCb)}</code>
-            <div class="field">
-              <label for="cfg-sber-cid">SBER_CLIENT_ID</label>
-              <input class="input" id="cfg-sber-cid" name="sberClientId" placeholder="Например: DA5278AC-A07F-C01A-B2D3-C231DBB2E20F" value="${UI.esc(cfg.sberClientId || '')}"/>
-            </div>
-            <div class="row">
-              <div class="field">
-                <label for="cfg-sber-env">Контур Сбер ID</label>
-                <select class="select" id="cfg-sber-env" name="sberEnv">
-                  <option value="prod" ${cfg.sberEnv !== 'sandbox' ? 'selected' : ''}>Промышленный (id.sber.ru)</option>
-                  <option value="sandbox" ${cfg.sberEnv === 'sandbox' ? 'selected' : ''}>Тестовый Sandbox (id-sb.sber.ru)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="cfg-backend-url">URL вашего Node-сервера (опционально)</label>
-                <input class="input" id="cfg-backend-url" name="sberBackendUrl" placeholder="https://api.ваш-домен.ru" value="${UI.esc(cfg.sberBackendUrl || '')}"/>
-              </div>
-            </div>
-          </div>
-
-          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <b>2. Яндекс ID (oauth.yandex.ru · OAuth 2.0)</b>
+              <b>1. Яндекс ID (oauth.yandex.ru · OAuth 2.0)</b>
               <span class="pill ${(providers.yandex && providers.yandex.configured) || cfg.yandexClientId ? 'green' : ''}">
                 ${(providers.yandex && providers.yandex.configured) ? 'Сервер подключён' : cfg.yandexClientId ? 'Client ID задан' : 'Нужен Client ID'}
               </span>
             </div>
-            <div class="small muted">Создайте приложение на <code>oauth.yandex.ru/client/new</code> (доступы: <code>login:info</code>, <code>login:default_phone</code>). Callback URI:</div>
+            <div class="small muted">Откройте <code>oauth.yandex.ru/client/new</code> → «Веб-сервисы» → доступы <code>login:info</code>, <code>login:default_phone</code>. Укажите Callback URI:</div>
             <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(yandexCb)}</code>
             <div class="field">
               <label for="cfg-ya-cid">YANDEX_CLIENT_ID</label>
@@ -1933,8 +1924,29 @@
             </div>
           </div>
 
+          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <b>2. Telegram (oauth.telegram.org · @BotFather)</b>
+              <span class="pill ${(providers.telegram && providers.telegram.configured) || cfg.telegramBotId ? 'green' : ''}">
+                ${(providers.telegram && providers.telegram.configured) ? 'Сервер подключён' : cfg.telegramBotId ? 'Bot ID задан' : 'Нужен Bot ID'}
+              </span>
+            </div>
+            <div class="small muted">В Telegram откройте <code>@BotFather</code> → <code>/newbot</code>, затем отправьте <code>/setdomain</code> и укажите домен:</div>
+            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(currentDomain)}</code>
+            <div class="row">
+              <div class="field">
+                <label for="cfg-tg-id">Числовой ID бота (цифры до «:» в токене)</label>
+                <input class="input" id="cfg-tg-id" name="telegramBotId" inputmode="numeric" placeholder="Например: 7123456789" value="${UI.esc(cfg.telegramBotId || '')}"/>
+              </div>
+              <div class="field">
+                <label for="cfg-tg-user">Username бота (опционально)</label>
+                <input class="input" id="cfg-tg-user" name="telegramBotUsername" placeholder="CoffeeITAuthBot" value="${UI.esc(cfg.telegramBotUsername || '')}"/>
+              </div>
+            </div>
+          </div>
+
           <div class="small muted" style="font-size:12px">
-            Для полного серверного обмена кода Сбер ID (mTLS <code>oauth.sber.ru/ru/prod/tokens/v2/oidc</code>) пропишите <code>SBER_CLIENT_ID</code>, <code>SBER_CLIENT_SECRET</code> и <code>SBER_CERT_PATH</code> в <code>.env</code> по образцу <code>.env.example</code>.
+            На своём хостинге достаточно прописать <code>YANDEX_CLIENT_ID</code>, <code>YANDEX_CLIENT_SECRET</code>, <code>TG_BOT_TOKEN</code> и <code>TG_BOT_USERNAME</code> в файл <code>.env</code> (образец в <code>.env.example</code>).
           </div>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1942,25 +1954,27 @@
           </div>
         </form>`,
       onMount: (root, close) => {
-        const focusInp = root.querySelector(focusProvider === 'yandex' ? '#cfg-ya-cid' : '#cfg-sber-cid');
+        const focusInp = root.querySelector(focusProvider === 'telegram' ? '#cfg-tg-id' : '#cfg-ya-cid');
         if (focusInp) setTimeout(() => focusInp.focus(), 60);
         const form = root.querySelector('#oauth-real-cfg-form');
         form.onsubmit = (e) => {
           e.preventDefault();
           const fd = new FormData(form);
+          const rawBotId = String(fd.get('telegramBotId') || '').trim();
           const nextCfg = {
-            sberClientId: String(fd.get('sberClientId') || '').trim(),
-            sberEnv: String(fd.get('sberEnv') || 'prod'),
-            sberBackendUrl: String(fd.get('sberBackendUrl') || '').trim(),
             yandexClientId: String(fd.get('yandexClientId') || '').trim(),
+            telegramBotId: extractTelegramBotId(rawBotId),
+            telegramBotUsername: String(fd.get('telegramBotUsername') || '').replace(/^@/, '').trim(),
+            backendUrl: cfg.backendUrl || '',
           };
           saveLocalOAuthConfig(nextCfg);
           close();
-          toast('Параметры OAuth / OIDC сохранены');
-          if (focusProvider === 'yandex' && (nextCfg.yandexClientId || nextCfg.sberBackendUrl)) {
+          toast('Параметры Яндекс ID и Telegram сохранены');
+          if (location.pathname.endsWith('/auth')) mountTelegramWidgetIfConfigured();
+          if (focusProvider === 'telegram' && nextCfg.telegramBotId) {
+            startRealTelegramAuth();
+          } else if (focusProvider === 'yandex' && nextCfg.yandexClientId) {
             startRealYandexOAuth();
-          } else if (focusProvider === 'sber' && (nextCfg.sberClientId || nextCfg.sberBackendUrl)) {
-            startRealSberOidc(pendingPhone);
           }
         };
       },
@@ -1993,40 +2007,45 @@
       }
     }
 
-    // 2. Обработка возврата с серверного OIDC / OAuth редиректа (?auth_ok=sber|yandex, ?code=... от Сбер ID на статике, ?oauth_setup=...)
+    // 2. Обработка возврата #tgAuthResult=... от официального шлюза https://oauth.telegram.org/auth
+    if (location.hash && location.hash.includes('tgAuthResult=')) {
+      const rawHash = location.hash.replace(/^#/, '');
+      const m = /(?:^|&)tgAuthResult=([^&]+)/.exec(rawHash);
+      history.replaceState({}, '', location.pathname + location.search);
+      if (m && m[1]) {
+        try {
+          const b64 = decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/');
+          const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+          const jsonText = decodeURIComponent(
+            Array.from(atob(padded)).map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+          );
+          const authData = JSON.parse(jsonText);
+          await API.post('/api/auth/telegram/verify', { authData });
+          saveConsentLog('telegram', String(authData.id || 'oauth'));
+          await loadMe(true);
+          toast('Вход через Telegram выполнен!');
+          navigate('/');
+          return true;
+        } catch (err) {
+          toast(err.message || 'Ошибка проверки ответа Telegram OAuth', 'err');
+        }
+      }
+    }
+
+    // 3. Обработка возврата с серверного OAuth редиректа (?auth_ok=yandex|telegram, ?oauth_setup=...)
     const sp = new URLSearchParams(location.search);
     if (sp.get('auth_ok')) {
-      const prov = sp.get('auth_ok') === 'sber' ? 'Сбер ID' : 'Яндекс ID';
+      const prov = sp.get('auth_ok') === 'telegram' ? 'Telegram' : 'Яндекс ID';
       sp.delete('auth_ok');
       const clean = location.pathname + (sp.toString() ? '?' + sp.toString() : '');
       history.replaceState({}, '', clean);
       setTimeout(() => toast(`Вход через ${prov} успешно выполнен!`), 150);
     }
-    if (sp.get('code') && sp.get('state')) {
-      let pkceRaw = null;
-      try {
-        pkceRaw = sessionStorage.getItem('coffeeit:sber_oidc_pkce');
-        sessionStorage.removeItem('coffeeit:sber_oidc_pkce');
-      } catch (e) {}
-      if (pkceRaw) {
-        const cfg = getLocalOAuthConfig();
-        const extBackend = String(cfg.sberBackendUrl || '').trim().replace(/\/+$/, '');
-        if (extBackend) {
-          location.href = `${extBackend}/api/auth/sber/callback${location.search}`;
-          return true;
-        }
-        setTimeout(() => {
-          toast('Код авторизации Сбер ID получен! Для обмена кода на токен (mTLS oauth.sber.ru) запустите серверную версию с SBER_CLIENT_SECRET.', 'err', 9000);
-        }, 250);
-      }
-    }
     if (sp.get('oauth_setup')) {
-      const p = sp.get('oauth_setup');
-      const ph = sp.get('phone') || '';
+      const p = sp.get('oauth_setup') === 'telegram' ? 'telegram' : 'yandex';
       sp.delete('oauth_setup');
-      sp.delete('phone');
       history.replaceState({}, '', location.pathname + (sp.toString() ? '?' + sp.toString() : ''));
-      setTimeout(() => openOAuthSetupModal(p, ph), 180);
+      setTimeout(() => openOAuthSetupModal(p), 180);
     }
     return false;
   }
@@ -2035,7 +2054,7 @@
   function renderAuth() {
     app.innerHTML = Views.auth({ meta: state.meta });
 
-    // Показ ошибки OIDC/OAuth из URL (?auth_error=...)
+    // Показ ошибки OAuth из URL (?auth_error=...)
     const sp = new URLSearchParams(location.search);
     const errMsg = sp.get('auth_error');
     const errBanner = $('#auth-error-banner');
@@ -2064,40 +2083,26 @@
       };
     });
 
-    // 1. По номеру телефона с реальным переходом в Сбер ID (login_hint -> id.sber.ru)
-    const sberPhoneForm = $('#sber-phone-oidc-form');
-    if (sberPhoneForm) {
-      sberPhoneForm.onsubmit = (e) => {
-        e.preventDefault();
-        const ph = ($('#sber-hint-phone') && $('#sber-hint-phone').value) || '';
-        startRealSberOidc(ph);
-      };
-    }
-
-    // 2. Кнопки реального OAuth / OIDC (Сбер ID и Яндекс ID)
+    // 1. Кнопки реального OAuth (Яндекс ID и Telegram)
     $$('[data-oauth]').forEach((btn) => {
       btn.onclick = () => {
-        if (btn.dataset.oauth === 'sber') startRealSberOidc('');
+        if (btn.dataset.oauth === 'telegram') startRealTelegramAuth();
         else startRealYandexOAuth();
       };
     });
 
-    // 3. Окно настройки боевых ключей Сбер ID / Яндекс ID
+    // 2. Официальный виджет Telegram Login (если задан username бота)
+    mountTelegramWidgetIfConfigured();
+
+    // 3. Окно настройки Яндекс ID / Telegram
     $$('[data-open-oauth-setup]').forEach((btn) => {
-      btn.onclick = () => openOAuthSetupModal('sber');
+      btn.onclick = () => openOAuthSetupModal('yandex');
     });
 
-    // 4. Кнопка подтверждения номера через Сбер ID внутри вкладки Регистрация
-    const regVerifyBtn = $('#btn-reg-sber-verify');
-    if (regVerifyBtn) {
-      regVerifyBtn.onclick = () => {
-        const ph = ($('#reg-phone') && $('#reg-phone').value) || '';
-        if (!ph.trim()) {
-          if ($('#reg-phone')) $('#reg-phone').focus();
-          return toast('Введите номер телефона РФ (+7)', 'err');
-        }
-        startRealSberOidc(ph);
-      };
+    // 4. Кнопка входа через Telegram внутри вкладки Регистрация
+    const regTgBtn = $('#btn-reg-telegram');
+    if (regTgBtn) {
+      regTgBtn.onclick = () => startRealTelegramAuth();
     }
 
     // 5. Подстановка демо-аккаунта в 1 клик для проверки функционала доски
