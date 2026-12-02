@@ -1697,369 +1697,454 @@
     });
   }
 
-  function openOAuthModal(provider) {
-    const isSber = provider === 'sber';
-    const isYandex = provider === 'yandex';
-    const title = isSber
-      ? 'Вход и регистрация по Сбер ID (СберБанк)'
-      : 'Вход и регистрация через Яндекс ID';
-    const defaultName = isSber ? 'Иван (Сбер ID)' : 'Алексей (Яндекс ID)';
-    const defaultPhone = isSber ? '+79992223344' : '+79991112233';
-    const badgeColor = isSber ? '#21a038' : '#fc3f1d';
-    const providerLabel = isSber ? 'Сбер ID (СберБанк)' : 'Яндекс ID';
-    const providerNote = isSber
-      ? 'Сбер ID (ПАО Сбербанк) передаст в CoffeeIT только имя и подтверждённый номер телефона с защитой по 152-ФЗ.'
-      : 'Яндекс ID передаст в CoffeeIT только имя и контактный телефон (минимизация данных по 152-ФЗ).';
+  const OAUTH_CFG_KEY = 'coffeeit:oauth_config:v1';
+
+  function getLocalOAuthConfig() {
+    try {
+      return Object.assign(
+        { sberClientId: '', sberEnv: 'prod', sberBackendUrl: '', yandexClientId: '' },
+        window.COFFEEIT_OAUTH || {},
+        JSON.parse(localStorage.getItem(OAUTH_CFG_KEY) || '{}')
+      );
+    } catch (e) {
+      return { sberClientId: '', sberEnv: 'prod', sberBackendUrl: '', yandexClientId: '' };
+    }
+  }
+
+  function saveLocalOAuthConfig(cfg) {
+    try { localStorage.setItem(OAUTH_CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+  }
+
+  function toSberLoginHint(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    let d = '';
+    if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) d = '7' + digits.slice(1);
+    else if (digits.length === 10) d = '7' + digits;
+    return /^7([349]\d{2}|8[0-7]\d)(\d{7})$/.test(d) ? d : '';
+  }
+
+  function formatRuPhoneMask(val) {
+    let digits = String(val || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits[0] === '8') digits = '7' + digits.slice(1);
+    else if (digits[0] === '9') digits = '7' + digits;
+    else if (digits[0] !== '7') digits = '7' + digits;
+    digits = digits.slice(0, 11);
+    let out = '+7';
+    if (digits.length > 1) out += ' (' + digits.slice(1, 4);
+    if (digits.length >= 4) out += ') ' + digits.slice(4, 7);
+    if (digits.length >= 7) out += '-' + digits.slice(7, 9);
+    if (digits.length >= 9) out += '-' + digits.slice(9, 11);
+    return out;
+  }
+
+  function randomBase64Url(byteLen = 32) {
+    const arr = new Uint8Array(byteLen);
+    crypto.getRandomValues(arr);
+    let bin = '';
+    for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function generatePkcePair() {
+    const verifier = randomBase64Url(32);
+    const data = new TextEncoder().encode(verifier);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    const bytes = new Uint8Array(digest);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const challenge = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return { verifier, challenge };
+  }
+
+  async function getAuthProvidersInfo() {
+    try {
+      return await API.get('/api/auth/providers');
+    } catch (e) {
+      const base = location.origin + (window.__BASE_PATH__ || '');
+      return {
+        serverMode: false,
+        sber: { configured: false, env: 'prod', redirectUri: base + '/auth' },
+        yandex: { configured: false, clientId: null, redirectUri: base + '/auth' },
+      };
+    }
+  }
+
+  async function startRealSberOidc(rawPhone) {
+    const loginHint = rawPhone ? toSberLoginHint(rawPhone) : '';
+    if (rawPhone && !loginHint) {
+      toast('Введите корректный российский номер +7 (9XX) XXX-XX-XX', 'err');
+      return;
+    }
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const extBackend = String(cfg.sberBackendUrl || '').trim().replace(/\/+$/, '');
+
+    // 1. Боевой серверный редирект (Node-сервер с SBER_CLIENT_ID + SBER_CLIENT_SECRET или внешний API)
+    if ((providers.serverMode && providers.sber && providers.sber.configured) || extBackend) {
+      const base = extBackend || '';
+      const qs = new URLSearchParams();
+      if (loginHint) qs.set('login_hint', loginHint);
+      location.href = `${base}/api/auth/sber/start${qs.toString() ? '?' + qs.toString() : ''}`;
+      return;
+    }
+
+    // 2. Прямой OIDC + PKCE (S256) редирект на официальный id.sber.ru при указанном SBER_CLIENT_ID
+    const clientId = String(cfg.sberClientId || '').trim();
+    if (clientId) {
+      const env = cfg.sberEnv === 'sandbox' ? 'sandbox' : 'prod';
+      const authEndpoint = env === 'sandbox'
+        ? 'https://id-sb.sber.ru/CSAFront/oidc/authorize.do'
+        : 'https://id.sber.ru/CSAFront/oidc/authorize.do';
+      const redirectUri = location.origin + (window.__BASE_PATH__ || '') + '/auth';
+      const stateVal = randomBase64Url(18);
+      const nonceVal = randomBase64Url(18);
+      const pkce = await generatePkcePair();
+      try {
+        sessionStorage.setItem('coffeeit:sber_oidc_pkce', JSON.stringify({
+          state: stateVal,
+          nonce: nonceVal,
+          codeVerifier: pkce.verifier,
+          redirectUri,
+        }));
+      } catch (e) {}
+      const params = new URLSearchParams({
+        response_type: 'code',
+        client_type: 'PRIVATE',
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: 'openid name mobile email',
+        state: stateVal,
+        nonce: nonceVal,
+        code_challenge: pkce.challenge,
+        code_challenge_method: 'S256',
+        app: 'false',
+      });
+      if (loginHint) {
+        params.set('login_hint', loginHint);
+        params.set('loginHint', loginHint);
+      }
+      location.href = `${authEndpoint}?${params.toString()}`;
+      return;
+    }
+
+    // 3. Ключ ещё не прописан — открываем честное окно подключения реального Client ID (без имитации)
+    openOAuthSetupModal('sber', rawPhone);
+  }
+
+  async function startRealYandexOAuth() {
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const extBackend = String(cfg.sberBackendUrl || '').trim().replace(/\/+$/, '');
+
+    // 1. Боевой серверный OAuth 2.0 + PKCE редирект
+    if (providers.serverMode && providers.yandex && providers.yandex.configured) {
+      location.href = '/api/auth/yandex/start';
+      return;
+    }
+    if (extBackend && !cfg.yandexClientId) {
+      location.href = `${extBackend}/api/auth/yandex/start`;
+      return;
+    }
+
+    // 2. Реальный браузерный OAuth 2.0 редирект на oauth.yandex.ru (работает в т.ч. на статическом GitHub Pages!)
+    const clientId = String(cfg.yandexClientId || (providers.yandex && providers.yandex.clientId) || '').trim();
+    if (clientId) {
+      const redirectUri = location.origin + (window.__BASE_PATH__ || '') + '/auth';
+      const stateVal = randomBase64Url(18);
+      try { sessionStorage.setItem('coffeeit:yandex_oauth_state', stateVal); } catch (e) {}
+      const params = new URLSearchParams({
+        response_type: 'token',
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        state: stateVal,
+      });
+      location.href = `https://oauth.yandex.ru/authorize?${params.toString()}`;
+      return;
+    }
+
+    // 3. Ключ ещё не прописан — открываем окно подключения реального YANDEX_CLIENT_ID
+    openOAuthSetupModal('yandex');
+  }
+
+  async function openOAuthSetupModal(focusProvider = 'sber', pendingPhone = '') {
+    const providers = await getAuthProvidersInfo();
+    const cfg = getLocalOAuthConfig();
+    const pageAuthUrl = location.origin + (window.__BASE_PATH__ || '') + '/auth';
+    const sberCb = providers.serverMode
+      ? (providers.sber && providers.sber.redirectUri) || (location.origin + '/api/auth/sber/callback')
+      : pageAuthUrl;
+    const yandexCb = providers.serverMode
+      ? (providers.yandex && providers.yandex.redirectUri) || (location.origin + '/api/auth/yandex/callback')
+      : pageAuthUrl;
 
     openModal({
-      title,
+      title: 'Подключение реального Сбер ID и Яндекс ID',
       body: `
-        <form id="oauth-modal-form" style="display:flex;flex-direction:column;gap:12px">
-          <div style="padding:10px 12px;border-radius:10px;background:var(--bg2);font-size:13px;border-left:4px solid ${badgeColor}">
-            ${UI.esc(providerNote)}
+        <form id="oauth-real-cfg-form" style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.5">
+          <div class="sber-modal-banner">
+            <span class="auth-provider-ico sber">✓</span>
+            <div>
+              <b>Боевая OIDC / OAuth 2.0 интеграция (без имитации)</b>
+              <div class="small muted">Сайт формирует реальные запросы PKCE S256 на <code>id.sber.ru</code> (с <code>login_hint</code> для подтверждения номера) и <code>oauth.yandex.ru</code>. Укажите ваши <b>Client ID</b> ниже или в файле <code>.env</code> на сервере.</div>
+            </div>
           </div>
-          ${isSber ? `
-            <a class="btn btn-sm btn-auth-sber" href="sberbankonline://Main" id="oauth-open-sber-app">
-              <span class="auth-provider-ico sber">✓</span>
-              <span>Открыть приложение СберБанк Онлайн</span>
-            </a>
-          ` : ''}
-          <div class="field">
-            <label for="oauth-name">Имя из профиля ${isSber ? 'Сбер ID' : 'Яндекс ID'}</label>
-            <input class="input" id="oauth-name" name="name" value="${UI.esc(defaultName)}" required/>
+
+          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <b>1. Сбер ID (id.sber.ru · OIDC + PKCE)</b>
+              <span class="pill ${(providers.sber && providers.sber.configured) || cfg.sberClientId ? 'green' : ''}">
+                ${(providers.sber && providers.sber.configured) ? 'Сервер подключён' : cfg.sberClientId ? 'Client ID задан' : 'Нужен Client ID'}
+              </span>
+            </div>
+            <div class="small muted">Портал подключения: <code>developers.sber.ru/studio</code> → Сбер ID. Redirect URI для вставки в кабинет Сбера:</div>
+            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(sberCb)}</code>
+            <div class="field">
+              <label for="cfg-sber-cid">SBER_CLIENT_ID</label>
+              <input class="input" id="cfg-sber-cid" name="sberClientId" placeholder="Например: DA5278AC-A07F-C01A-B2D3-C231DBB2E20F" value="${UI.esc(cfg.sberClientId || '')}"/>
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="cfg-sber-env">Контур Сбер ID</label>
+                <select class="select" id="cfg-sber-env" name="sberEnv">
+                  <option value="prod" ${cfg.sberEnv !== 'sandbox' ? 'selected' : ''}>Промышленный (id.sber.ru)</option>
+                  <option value="sandbox" ${cfg.sberEnv === 'sandbox' ? 'selected' : ''}>Тестовый Sandbox (id-sb.sber.ru)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-backend-url">URL вашего Node-сервера (опционально)</label>
+                <input class="input" id="cfg-backend-url" name="sberBackendUrl" placeholder="https://api.ваш-домен.ru" value="${UI.esc(cfg.sberBackendUrl || '')}"/>
+              </div>
+            </div>
           </div>
-          <div class="field">
-            <label for="oauth-phone">Подтверждённый телефон РФ</label>
-            <input class="input" id="oauth-phone" name="phone" inputmode="tel" value="${UI.esc(defaultPhone)}" required/>
+
+          <div class="card card-pad" style="padding:12px;background:var(--bg2);box-shadow:none;display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <b>2. Яндекс ID (oauth.yandex.ru · OAuth 2.0)</b>
+              <span class="pill ${(providers.yandex && providers.yandex.configured) || cfg.yandexClientId ? 'green' : ''}">
+                ${(providers.yandex && providers.yandex.configured) ? 'Сервер подключён' : cfg.yandexClientId ? 'Client ID задан' : 'Нужен Client ID'}
+              </span>
+            </div>
+            <div class="small muted">Создайте приложение на <code>oauth.yandex.ru/client/new</code> (доступы: <code>login:info</code>, <code>login:default_phone</code>). Callback URI:</div>
+            <code style="display:block;padding:7px 9px;word-break:break-all;font-size:12px">${UI.esc(yandexCb)}</code>
+            <div class="field">
+              <label for="cfg-ya-cid">YANDEX_CLIENT_ID</label>
+              <input class="input" id="cfg-ya-cid" name="yandexClientId" placeholder="Например: a1b2c3d4e5f6478990a1b2c3d4e5f678" value="${UI.esc(cfg.yandexClientId || '')}"/>
+            </div>
           </div>
-          <div class="field">
-            <label for="oauth-city">Город или населённый пункт</label>
-            <input class="input" id="oauth-city" name="city" value="Москва"/>
+
+          <div class="small muted" style="font-size:12px">
+            Для полного серверного обмена кода Сбер ID (mTLS <code>oauth.sber.ru/ru/prod/tokens/v2/oidc</code>) пропишите <code>SBER_CLIENT_ID</code>, <code>SBER_CLIENT_SECRET</code> и <code>SBER_CERT_PATH</code> в <code>.env</code> по образцу <code>.env.example</code>.
           </div>
-          <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;cursor:pointer">
-            <input type="checkbox" id="oauth-consent" style="margin-top:3px;flex-shrink:0" required/>
-            <span>Я даю согласие на обработку моих персональных данных в CoffeeIT в соответствии с <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политикой конфиденциальности</a> (ст. 9 152-ФЗ).</span>
-          </label>
-          <button class="btn ${isSber ? 'btn-auth-sber' : 'btn-primary'}" type="submit">Подтвердить и войти через ${isSber ? 'СберБанк' : (isYandex ? 'Яндекс ID' : providerLabel)}</button>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="btn btn-primary" style="flex:1">Сохранить и продолжить вход</button>
+          </div>
         </form>`,
       onMount: (root, close) => {
-        const sberAppBtn = root.querySelector('#oauth-open-sber-app');
-        if (sberAppBtn) {
-          sberAppBtn.onclick = () => {
-            toast('Запрос отправлен в СберБанк Онлайн — подтвердите данные ниже');
-          };
-        }
-        const form = root.querySelector('#oauth-modal-form');
-        form.onsubmit = async (e) => {
+        const focusInp = root.querySelector(focusProvider === 'yandex' ? '#cfg-ya-cid' : '#cfg-sber-cid');
+        if (focusInp) setTimeout(() => focusInp.focus(), 60);
+        const form = root.querySelector('#oauth-real-cfg-form');
+        form.onsubmit = (e) => {
           e.preventDefault();
-          if (!root.querySelector('#oauth-consent').checked) {
-            return toast('Необходимо согласие на обработку персональных данных (152-ФЗ)', 'err');
-          }
           const fd = new FormData(form);
-          const phone = String(fd.get('phone') || '').trim();
-          const name = String(fd.get('name') || '').trim();
-          const city = String(fd.get('city') || 'Москва').trim();
-          try {
-            await API.post('/api/auth/oauth', { provider: isSber ? 'sber' : 'yandex', name, phone, city });
-            saveConsentLog(isSber ? 'sber_id' : 'yandex_id', phone);
-            close();
-            await loadMe(true);
-            toast('Вход через ' + providerLabel + ' выполнен!');
-            navigate('/');
-          } catch (err) {
-            toast(err.message, 'err');
+          const nextCfg = {
+            sberClientId: String(fd.get('sberClientId') || '').trim(),
+            sberEnv: String(fd.get('sberEnv') || 'prod'),
+            sberBackendUrl: String(fd.get('sberBackendUrl') || '').trim(),
+            yandexClientId: String(fd.get('yandexClientId') || '').trim(),
+          };
+          saveLocalOAuthConfig(nextCfg);
+          close();
+          toast('Параметры OAuth / OIDC сохранены');
+          if (focusProvider === 'yandex' && (nextCfg.yandexClientId || nextCfg.sberBackendUrl)) {
+            startRealYandexOAuth();
+          } else if (focusProvider === 'sber' && (nextCfg.sberClientId || nextCfg.sberBackendUrl)) {
+            startRealSberOidc(pendingPhone);
           }
         };
       },
     });
   }
 
-  /* Подтверждение номера телефона через СберБанк Онлайн (Push / СМС 900):
-     - mode = 'verify': подтверждает номер для формы регистрации (#register-form) и вызывает onVerified({ verifyToken, phone })
-     - mode = 'auth': самостоятельная регистрация / вход по номеру телефона через СберБанк */
-  async function openSberPhoneVerifyModal(opts = {}) {
-    const mode = opts.mode === 'verify' ? 'verify' : 'auth';
-    const initialPhone = String(opts.phone || '').trim();
-    const initialName = String(opts.name || '').trim();
-    const initialCity = String(opts.city || 'Москва').trim() || 'Москва';
-
-    let session = null;
-    if (initialPhone) {
+  async function handleOAuthReturn() {
+    // 1. Обработка возврата #access_token=... от реального Яндекс OAuth 2.0
+    if (location.hash && location.hash.includes('access_token=')) {
+      const hp = new URLSearchParams(location.hash.replace(/^#/, ''));
+      const accessToken = hp.get('access_token');
+      const retState = hp.get('state');
+      let savedState = null;
       try {
-        session = await API.post('/api/auth/sber-phone-start', { phone: initialPhone });
-      } catch (err) {
-        if (mode === 'verify') {
-          toast(err.message, 'err');
-          return;
+        savedState = sessionStorage.getItem('coffeeit:yandex_oauth_state');
+        sessionStorage.removeItem('coffeeit:yandex_oauth_state');
+      } catch (e) {}
+      history.replaceState({}, '', location.pathname + location.search);
+      if (accessToken && (!savedState || savedState === retState)) {
+        try {
+          await API.post('/api/auth/yandex/token', { accessToken });
+          saveConsentLog('yandex_id', 'oauth');
+          await loadMe(true);
+          toast('Вход через Яндекс ID выполнен!');
+          navigate('/');
+          return true;
+        } catch (err) {
+          toast(err.message || 'Ошибка проверки токена Яндекс ID', 'err');
         }
       }
     }
 
-    openModal({
-      title: 'Подтверждение номера через СберБанк',
-      body: `
-        <div id="sber-phone-modal-root" style="display:flex;flex-direction:column;gap:12px">
-          <div class="sber-modal-banner">
-            <span class="auth-provider-ico sber">✓</span>
-            <div>
-              <b>СберБанк Онлайн · Подтверждение телефона</b>
-              <div class="small muted">Бесплатная проверка номера через Push-уведомление СберБанка или код с номера 900</div>
-            </div>
-          </div>
-
-          <form id="sber-step1-form" style="display:${session ? 'none' : 'flex'};flex-direction:column;gap:12px">
-            ${mode === 'auth' ? `
-              <div class="field">
-                <label for="sber-p-name">Ваше имя</label>
-                <input class="input" id="sber-p-name" name="name" placeholder="Как к вам обращаться" value="${UI.esc(initialName || 'Клиент СберБанка')}" required/>
-              </div>
-            ` : ''}
-            <div class="field">
-              <label for="sber-p-phone">Номер телефона РФ (+7)</label>
-              <input class="input" id="sber-p-phone" name="phone" inputmode="tel" placeholder="+7 999 000-00-00" value="${UI.esc(initialPhone || '+79995556677')}" required/>
-            </div>
-            ${mode === 'auth' ? `
-              <div class="field">
-                <label for="sber-p-city">Город</label>
-                <input class="input" id="sber-p-city" name="city" value="${UI.esc(initialCity)}"/>
-              </div>
-              <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;cursor:pointer">
-                <input type="checkbox" id="sber-p-consent" style="margin-top:3px;flex-shrink:0" checked required/>
-                <span>Согласен на обработку персональных данных согласно <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политике ПДн</a> (152-ФЗ).</span>
-              </label>
-            ` : ''}
-            <button class="btn btn-auth-sber" type="submit">Отправить запрос в СберБанк</button>
-          </form>
-
-          <form id="sber-step2-form" style="display:${session ? 'flex' : 'none'};flex-direction:column;gap:12px">
-            <div class="sber-push-card" id="sber-push-box">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                <span class="small" style="font-weight:700">📲 Push от СберБанк Онлайн (900)</span>
-                <button type="button" class="btn btn-sm btn-sber-inline" id="sber-fill-code-btn">Подставить код</button>
-              </div>
-              <div class="small muted" id="sber-push-text" style="margin-top:4px">
-                Номер <b id="sber-target-phone">${UI.esc(session ? session.phone : '')}</b> · ваш код подтверждения: <code id="sber-demo-code" style="font-size:15px;font-weight:800">${UI.esc(session ? session.demoCode : '')}</code>
-              </div>
-            </div>
-
-            <a class="btn btn-sm" href="sberbankonline://Main" id="sber-open-app-link" style="justify-content:center">
-              Открыть СберБанк Онлайн на телефоне
-            </a>
-
-            <div class="field">
-              <label for="sber-otp-code">Код подтверждения из СберБанка (4 цифры)</label>
-              <input class="input sber-otp-input" id="sber-otp-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="• • • •" required/>
-            </div>
-
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button class="btn btn-auth-sber" type="submit" style="flex:1">✓ Подтвердить номер</button>
-              <button class="btn" type="button" id="sber-change-phone-btn">Изменить номер</button>
-            </div>
-          </form>
-        </div>`,
-      onMount: (root, close) => {
-        const step1 = root.querySelector('#sber-step1-form');
-        const step2 = root.querySelector('#sber-step2-form');
-        const codeInp = root.querySelector('#sber-otp-code');
-        const fillBtn = root.querySelector('#sber-fill-code-btn');
-        const targetPhoneEl = root.querySelector('#sber-target-phone');
-        const demoCodeEl = root.querySelector('#sber-demo-code');
-        const changeBtn = root.querySelector('#sber-change-phone-btn');
-        let userName = initialName || 'Клиент СберБанка';
-        let userCity = initialCity || 'Москва';
-
-        const syncSessionView = () => {
-          if (!session) return;
-          targetPhoneEl.textContent = session.phone;
-          demoCodeEl.textContent = session.demoCode;
-          step1.style.display = 'none';
-          step2.style.display = 'flex';
-          setTimeout(() => { if (codeInp) codeInp.focus(); }, 60);
-        };
-
-        if (session) syncSessionView();
-
-        if (fillBtn) {
-          fillBtn.onclick = () => {
-            if (session && session.demoCode) {
-              codeInp.value = session.demoCode;
-              codeInp.focus();
-            }
-          };
+    // 2. Обработка возврата с серверного OIDC / OAuth редиректа (?auth_ok=sber|yandex, ?code=... от Сбер ID на статике, ?oauth_setup=...)
+    const sp = new URLSearchParams(location.search);
+    if (sp.get('auth_ok')) {
+      const prov = sp.get('auth_ok') === 'sber' ? 'Сбер ID' : 'Яндекс ID';
+      sp.delete('auth_ok');
+      const clean = location.pathname + (sp.toString() ? '?' + sp.toString() : '');
+      history.replaceState({}, '', clean);
+      setTimeout(() => toast(`Вход через ${prov} успешно выполнен!`), 150);
+    }
+    if (sp.get('code') && sp.get('state')) {
+      let pkceRaw = null;
+      try {
+        pkceRaw = sessionStorage.getItem('coffeeit:sber_oidc_pkce');
+        sessionStorage.removeItem('coffeeit:sber_oidc_pkce');
+      } catch (e) {}
+      if (pkceRaw) {
+        const cfg = getLocalOAuthConfig();
+        const extBackend = String(cfg.sberBackendUrl || '').trim().replace(/\/+$/, '');
+        if (extBackend) {
+          location.href = `${extBackend}/api/auth/sber/callback${location.search}`;
+          return true;
         }
-
-        if (changeBtn) {
-          changeBtn.onclick = () => {
-            session = null;
-            codeInp.value = '';
-            step2.style.display = 'none';
-            step1.style.display = 'flex';
-          };
-        }
-
-        step1.onsubmit = async (e) => {
-          e.preventDefault();
-          if (mode === 'auth') {
-            const c = root.querySelector('#sber-p-consent');
-            if (c && !c.checked) return toast('Подтвердите согласие на обработку ПДн (152-ФЗ)', 'err');
-            const nm = root.querySelector('#sber-p-name');
-            const ct = root.querySelector('#sber-p-city');
-            if (nm) userName = nm.value.trim();
-            if (ct) userCity = ct.value.trim() || 'Москва';
-          }
-          const ph = root.querySelector('#sber-p-phone').value.trim();
-          try {
-            session = await API.post('/api/auth/sber-phone-start', { phone: ph });
-            toast('Код подтверждения отправлен в СберБанк Онлайн');
-            syncSessionView();
-          } catch (err) {
-            toast(err.message, 'err');
-          }
-        };
-
-        step2.onsubmit = async (e) => {
-          e.preventDefault();
-          if (!session) return;
-          const code = codeInp.value.trim();
-          try {
-            const res = await API.post('/api/auth/sber-phone-verify', {
-              token: session.token,
-              code,
-              mode,
-              name: userName,
-              city: userCity,
-            });
-            saveConsentLog('sber_phone', session.phone);
-            close();
-            if (mode === 'verify') {
-              toast('Номер подтверждён через СберБанк!');
-              if (typeof opts.onVerified === 'function') {
-                opts.onVerified({ verifyToken: res.verifyToken, phone: res.phone });
-              }
-            } else {
-              await loadMe(true);
-              toast('Номер подтверждён через СберБанк! Вход выполнен.');
-              navigate('/');
-            }
-          } catch (err) {
-            toast(err.message, 'err');
-          }
-        };
-      },
-    });
+        setTimeout(() => {
+          toast('Код авторизации Сбер ID получен! Для обмена кода на токен (mTLS oauth.sber.ru) запустите серверную версию с SBER_CLIENT_SECRET.', 'err', 9000);
+        }, 250);
+      }
+    }
+    if (sp.get('oauth_setup')) {
+      const p = sp.get('oauth_setup');
+      const ph = sp.get('phone') || '';
+      sp.delete('oauth_setup');
+      sp.delete('phone');
+      history.replaceState({}, '', location.pathname + (sp.toString() ? '?' + sp.toString() : ''));
+      setTimeout(() => openOAuthSetupModal(p, ph), 180);
+    }
+    return false;
   }
 
   /* ---- вход и регистрация ---- */
   function renderAuth() {
     app.innerHTML = Views.auth({ meta: state.meta });
-    $$('[data-oauth]').forEach((btn) => {
-      btn.onclick = () => openOAuthModal(btn.dataset.oauth);
-    });
-    $$('[data-sber-phone]').forEach((btn) => {
-      btn.onclick = () => openSberPhoneVerifyModal({ mode: 'auth' });
-    });
 
-    $('#login-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      try {
-        await API.post('/api/auth/login', { phone: fd.get('phone'), password: fd.get('password') });
-        await loadMe(true);
-        toast('Добро пожаловать в CoffeeIT!');
-        navigate('/');
-      } catch (err) { toast(err.message, 'err'); }
-    };
+    // Показ ошибки OIDC/OAuth из URL (?auth_error=...)
+    const sp = new URLSearchParams(location.search);
+    const errMsg = sp.get('auth_error');
+    const errBanner = $('#auth-error-banner');
+    if (errMsg && errBanner) {
+      errBanner.textContent = errMsg;
+      errBanner.hidden = false;
+    }
 
-    const regForm = $('#register-form');
-    const regPhone = $('#reg-phone');
-    const regToken = $('#reg-sber-token');
-    const regBar = $('#reg-sber-bar');
-    const regStatus = $('#reg-sber-status');
-    const regVerifyBtn = $('#btn-reg-sber-verify');
-    const regSubmitBtn = $('#reg-submit-btn');
-    let confirmedPhoneDigits = '';
-
-    const digitsOnly = (v) => String(v || '').replace(/\D/g, '').replace(/^8(\d{10})$/, '7$1').replace(/^(\d{10})$/, '7$1');
-
-    const markPhoneVerified = (verifyToken, verifiedPhone) => {
-      regToken.value = verifyToken || '';
-      regPhone.value = verifiedPhone;
-      confirmedPhoneDigits = digitsOnly(verifiedPhone);
-      regBar.classList.add('is-verified');
-      regStatus.innerHTML = `<span class="sber-mini-dot ok"></span><span><b>✓ Номер ${UI.esc(verifiedPhone)} подтверждён через СберБанк</b></span>`;
-      regVerifyBtn.textContent = 'Подтверждён ✓';
-      regVerifyBtn.disabled = true;
-      regSubmitBtn.textContent = 'Создать аккаунт';
-    };
-
-    const resetPhoneVerified = () => {
-      regToken.value = '';
-      confirmedPhoneDigits = '';
-      regBar.classList.remove('is-verified');
-      regStatus.innerHTML = `<span class="sber-mini-dot"></span><span>Подтверждение номера через СберБанк Онлайн (Push / 900)</span>`;
-      regVerifyBtn.textContent = 'Подтвердить в СберБанке';
-      regVerifyBtn.disabled = false;
-      regSubmitBtn.textContent = 'Подтвердить в СберБанке и создать аккаунт';
-    };
-
-    regPhone.addEventListener('input', () => {
-      if (confirmedPhoneDigits && digitsOnly(regPhone.value) !== confirmedPhoneDigits) {
-        resetPhoneVerified();
-      }
-    });
-
-    const submitRegistration = async () => {
-      const consent = $('#reg-consent');
-      if (!consent || !consent.checked) {
-        return toast('Подтвердите согласие на обработку персональных данных (152-ФЗ)', 'err');
-      }
-      const fd = new FormData(regForm);
-      const data = Object.fromEntries(fd.entries());
-      try {
-        await API.post('/api/auth/register', data);
-        saveConsentLog('phone_sber', data.phone);
-        await loadMe(true);
-        toast('Номер подтверждён в СберБанке, аккаунт CoffeeIT создан!');
-        navigate('/');
-      } catch (err) { toast(err.message, 'err'); }
-    };
-
-    regVerifyBtn.onclick = () => {
-      const ph = regPhone.value.trim();
-      if (!ph) {
-        regPhone.focus();
-        return toast('Сначала укажите номер телефона РФ (+7)', 'err');
-      }
-      openSberPhoneVerifyModal({
-        mode: 'verify',
-        phone: ph,
-        onVerified: ({ verifyToken, phone }) => {
-          markPhoneVerified(verifyToken, phone);
-        },
+    // Живая маска российского номера +7 (999) 000-00-00
+    $$('.auth-phone-mask').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const formatted = formatRuPhoneMask(inp.value);
+        if (formatted) inp.value = formatted;
       });
-    };
+    });
 
-    regForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const consent = $('#reg-consent');
-      if (!consent || !consent.checked) {
-        return toast('Подтвердите согласие на обработку персональных данных (152-ФЗ)', 'err');
-      }
-      if (!regToken.value || digitsOnly(regPhone.value) !== confirmedPhoneDigits) {
-        openSberPhoneVerifyModal({
-          mode: 'verify',
-          phone: regPhone.value.trim(),
-          name: ($('#reg-name') && $('#reg-name').value) || '',
-          city: ($('#reg-city') && $('#reg-city').value) || 'Москва',
-          onVerified: ({ verifyToken, phone }) => {
-            markPhoneVerified(verifyToken, phone);
-            submitRegistration();
-          },
-        });
-        return;
-      }
-      await submitRegistration();
-    };
+    // Вкладки Вход / Регистрация
+    const loginForm = $('#login-form');
+    const regForm = $('#register-form');
+    $$('[data-auth-tab]').forEach((tab) => {
+      tab.onclick = () => {
+        const mode = tab.dataset.authTab;
+        $$('[data-auth-tab]').forEach((t) => t.classList.toggle('active', t === tab));
+        if (loginForm) loginForm.hidden = mode !== 'login';
+        if (regForm) regForm.hidden = mode !== 'register';
+      };
+    });
+
+    // 1. По номеру телефона с реальным переходом в Сбер ID (login_hint -> id.sber.ru)
+    const sberPhoneForm = $('#sber-phone-oidc-form');
+    if (sberPhoneForm) {
+      sberPhoneForm.onsubmit = (e) => {
+        e.preventDefault();
+        const ph = ($('#sber-hint-phone') && $('#sber-hint-phone').value) || '';
+        startRealSberOidc(ph);
+      };
+    }
+
+    // 2. Кнопки реального OAuth / OIDC (Сбер ID и Яндекс ID)
+    $$('[data-oauth]').forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.dataset.oauth === 'sber') startRealSberOidc('');
+        else startRealYandexOAuth();
+      };
+    });
+
+    // 3. Окно настройки боевых ключей Сбер ID / Яндекс ID
+    $$('[data-open-oauth-setup]').forEach((btn) => {
+      btn.onclick = () => openOAuthSetupModal('sber');
+    });
+
+    // 4. Кнопка подтверждения номера через Сбер ID внутри вкладки Регистрация
+    const regVerifyBtn = $('#btn-reg-sber-verify');
+    if (regVerifyBtn) {
+      regVerifyBtn.onclick = () => {
+        const ph = ($('#reg-phone') && $('#reg-phone').value) || '';
+        if (!ph.trim()) {
+          if ($('#reg-phone')) $('#reg-phone').focus();
+          return toast('Введите номер телефона РФ (+7)', 'err');
+        }
+        startRealSberOidc(ph);
+      };
+    }
+
+    // 5. Подстановка демо-аккаунта в 1 клик для проверки функционала доски
+    const demoBtn = $('#fill-demo-login');
+    if (demoBtn) {
+      demoBtn.onclick = () => {
+        const lp = $('#login-phone');
+        const pw = $('#login-password');
+        if (lp) lp.value = formatRuPhoneMask(demoBtn.dataset.demoPhone || '+79990000001');
+        if (pw) pw.value = demoBtn.dataset.demoPass || 'demo1234';
+        toast('Тестовые данные подставлены — нажмите «Войти»');
+      };
+    }
+
+    // 6. Стандартный вход по номеру и паролю
+    if (loginForm) {
+      loginForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        try {
+          await API.post('/api/auth/login', { phone: fd.get('phone'), password: fd.get('password') });
+          await loadMe(true);
+          toast('Добро пожаловать в CoffeeIT!');
+          navigate('/');
+        } catch (err) { toast(err.message, 'err'); }
+      };
+    }
+
+    // 7. Стандартная регистрация с паролем
+    if (regForm) {
+      regForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const consent = $('#reg-consent');
+        if (!consent || !consent.checked) {
+          return toast('Подтвердите согласие на обработку персональных данных (152-ФЗ)', 'err');
+        }
+        const fd = new FormData(regForm);
+        const data = Object.fromEntries(fd.entries());
+        try {
+          await API.post('/api/auth/register', data);
+          saveConsentLog('phone', data.phone);
+          await loadMe(true);
+          toast('Аккаунт CoffeeIT создан!');
+          navigate('/');
+        } catch (err) { toast(err.message, 'err'); }
+      };
+    }
   }
 
   /* ---- избранное: кнопки на любой странице ---- */
@@ -2976,6 +3061,10 @@
         ]);
       } catch (e) {}
     }
+    try {
+      const handledRedirect = await handleOAuthReturn();
+      if (handledRedirect) return;
+    } catch (e) {}
     try {
       await render();
     } catch (e) {

@@ -4,15 +4,112 @@
  * HTTP-сервер без внешних зависимостей: статика + JSON API + realtime через SSE.
  */
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
 const crypto = require('crypto');
+
+// Автоматическая подгрузка локального .env (без внешних зависимостей)
+(function loadDotEnv() {
+  const envFile = path.join(__dirname, '..', '.env');
+  if (!fs.existsSync(envFile)) return;
+  try {
+    const lines = fs.readFileSync(envFile, 'utf8').split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq < 1) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (process.env[key] === undefined) process.env[key] = val;
+    }
+  } catch (e) {}
+})();
+
 const { load, db, save, UPLOAD_DIR } = require('./db');
 
 const tgSessions = new Map();
 const tgChatToToken = new Map();
-const sberPhoneSessions = new Map();
+const oidcSessions = new Map();
+
+function getPublicBaseUrl(req) {
+  if (process.env.PUBLIC_URL) return String(process.env.PUBLIC_URL).replace(/\/+$/, '');
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:8000').split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+function formatSberLoginHint(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  let d = '';
+  if (digits.length === 11 && (digits[0] === '7' || digits[0] === '8')) d = '7' + digits.slice(1);
+  else if (digits.length === 10) d = '7' + digits;
+  if (/^7([349]\d{2}|8[0-7]\d)(\d{7})$/.test(d)) return d;
+  return '';
+}
+
+function decodeJwtPayload(jwt) {
+  try {
+    const parts = String(jwt || '').split('.');
+    if (parts.length < 2) return null;
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch (e) {
+    return null;
+  }
+}
+
+function sberHttpsRequest(targetUrl, opts = {}, bodyStr = '') {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(targetUrl);
+    const reqOpts = {
+      protocol: parsed.protocol,
+      hostname: parsed.hostname,
+      port: parsed.port || 443,
+      path: parsed.pathname + parsed.search,
+      method: opts.method || 'GET',
+      headers: Object.assign({}, opts.headers || {}),
+      timeout: 12000,
+    };
+    if (bodyStr) reqOpts.headers['Content-Length'] = Buffer.byteLength(bodyStr);
+    if (process.env.SBER_CERT_PATH && fs.existsSync(process.env.SBER_CERT_PATH)) {
+      reqOpts.cert = fs.readFileSync(process.env.SBER_CERT_PATH);
+    }
+    if (process.env.SBER_KEY_PATH && fs.existsSync(process.env.SBER_KEY_PATH)) {
+      reqOpts.key = fs.readFileSync(process.env.SBER_KEY_PATH);
+    }
+    if (process.env.SBER_PFX_PATH && fs.existsSync(process.env.SBER_PFX_PATH)) {
+      reqOpts.pfx = fs.readFileSync(process.env.SBER_PFX_PATH);
+    }
+    if (process.env.SBER_CERT_PASSPHRASE) {
+      reqOpts.passphrase = process.env.SBER_CERT_PASSPHRASE;
+    }
+    if (process.env.SBER_CA_PATH && fs.existsSync(process.env.SBER_CA_PATH)) {
+      reqOpts.ca = fs.readFileSync(process.env.SBER_CA_PATH);
+    }
+    if (process.env.SBER_TLS_REJECT_UNAUTHORIZED === 'false') {
+      reqOpts.rejectUnauthorized = false;
+    }
+    const r = https.request(reqOpts, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let data = null;
+        try { data = JSON.parse(text); } catch (e) {}
+        resolve({ status: res.statusCode || 0, data, text });
+      });
+    });
+    r.on('timeout', () => { r.destroy(new Error('Таймаут запроса к серверу авторизации')); });
+    r.on('error', reject);
+    if (bodyStr) r.write(bodyStr);
+    r.end();
+  });
+}
 
 async function tgApi(botToken, method, payload) {
   try {
@@ -172,8 +269,370 @@ async function api(req, res, pathname, query) {
     });
   }
 
-  /* --- авторизация --- */
+  /* --- авторизация (реальный OIDC Сбер ID + OAuth 2.0 Яндекс ID + вход по паролю) --- */
   if (resource === 'auth') {
+    const baseUrl = getPublicBaseUrl(req);
+    const sberEnv = (process.env.SBER_ENV || 'prod').toLowerCase() === 'sandbox' ? 'sandbox' : 'prod';
+    const sberAuthUrl = sberEnv === 'sandbox'
+      ? 'https://id-sb.sber.ru/CSAFront/oidc/authorize.do'
+      : 'https://id.sber.ru/CSAFront/oidc/authorize.do';
+    const sberApiBase = sberEnv === 'sandbox'
+      ? 'https://oauth-sb.sber.ru'
+      : 'https://oauth.sber.ru';
+    const sberClientId = String(process.env.SBER_CLIENT_ID || '').trim();
+    const sberClientSecret = String(process.env.SBER_CLIENT_SECRET || '').trim();
+    const sberScope = String(process.env.SBER_SCOPE || 'openid name mobile email').trim();
+    const sberRedirectUri = `${baseUrl}/api/auth/sber/callback`;
+
+    const yandexClientId = String(process.env.YANDEX_CLIENT_ID || '').trim();
+    const yandexClientSecret = String(process.env.YANDEX_CLIENT_SECRET || '').trim();
+    const yandexRedirectUri = `${baseUrl}/api/auth/yandex/callback`;
+
+    if (a1 === 'providers' && method === 'GET') {
+      return json(res, 200, {
+        serverMode: true,
+        sber: {
+          configured: Boolean(sberClientId && sberClientSecret),
+          env: sberEnv,
+          authorizeEndpoint: sberAuthUrl,
+          redirectUri: sberRedirectUri,
+          scope: sberScope,
+        },
+        yandex: {
+          configured: Boolean(yandexClientId && yandexClientSecret),
+          clientId: yandexClientId || null,
+          authorizeEndpoint: 'https://oauth.yandex.ru/authorize',
+          redirectUri: yandexRedirectUri,
+        },
+      });
+    }
+
+    /* 1. Старт реальной OIDC-авторизации Сбер ID (в т.ч. по номеру телефона через login_hint) */
+    if (a1 === 'sber' && a2 === 'start' && method === 'GET') {
+      const rawPhone = query.get('login_hint') || query.get('phone') || '';
+      const loginHint = formatSberLoginHint(rawPhone);
+      if (!sberClientId || !sberClientSecret) {
+        const qErr = new URLSearchParams({ oauth_setup: 'sber' });
+        if (loginHint) qErr.set('phone', '+' + loginHint);
+        res.writeHead(302, { Location: `/auth?${qErr.toString()}` });
+        return res.end();
+      }
+      const state = crypto.randomBytes(24).toString('hex');
+      const nonce = crypto.randomBytes(24).toString('hex');
+      const codeVerifier = crypto.randomBytes(32).toString('base64url');
+      const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+      oidcSessions.set(state, {
+        provider: 'sber',
+        nonce,
+        codeVerifier,
+        returnTo: query.get('return_to') || '/',
+        createdAt: Date.now(),
+      });
+      const params = new URLSearchParams({
+        response_type: 'code',
+        client_type: 'PRIVATE',
+        client_id: sberClientId,
+        redirect_uri: sberRedirectUri,
+        scope: sberScope,
+        state,
+        nonce,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        app: 'false',
+      });
+      if (loginHint) {
+        params.set('login_hint', loginHint);
+        params.set('loginHint', loginHint);
+      }
+      res.writeHead(302, { Location: `${sberAuthUrl}?${params.toString()}` });
+      return res.end();
+    }
+
+    /* 2. Callback от Сбер ID: обмен code -> access_token / id_token -> userinfo -> вход */
+    if (a1 === 'sber' && a2 === 'callback' && method === 'GET') {
+      const errCode = query.get('error');
+      if (errCode) {
+        const desc = query.get('error_description') || errCode;
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent('Сбер ID: ' + desc)}` });
+        return res.end();
+      }
+      const code = query.get('code') || '';
+      const state = query.get('state') || '';
+      const sess = oidcSessions.get(state);
+      oidcSessions.delete(state);
+      if (!code || !sess || sess.provider !== 'sber' || Date.now() - sess.createdAt > 10 * 60 * 1000) {
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent('Сессия авторизации Сбер ID истекла, попробуйте снова')}` });
+        return res.end();
+      }
+      try {
+        const rquid = crypto.randomBytes(16).toString('hex');
+        const formBody = new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          client_id: sberClientId,
+          client_secret: sberClientSecret,
+          redirect_uri: sberRedirectUri,
+          code_verifier: sess.codeVerifier,
+        }).toString();
+
+        const tokRes = await sberHttpsRequest(
+          `${sberApiBase}/ru/prod/tokens/v2/oidc`,
+          {
+            method: 'POST',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/x-www-form-urlencoded',
+              rquid,
+              RqUID: rquid,
+            },
+          },
+          formBody
+        );
+        if (tokRes.status < 200 || tokRes.status >= 300 || !tokRes.data || !tokRes.data.access_token) {
+          throw new Error((tokRes.data && (tokRes.data.error_description || tokRes.data.error)) || `Ошибка получения токена Сбер ID (HTTP ${tokRes.status})`);
+        }
+        const { access_token: accessToken, id_token: idToken } = tokRes.data;
+        const idClaims = decodeJwtPayload(idToken) || {};
+        if (idClaims.nonce && idClaims.nonce !== sess.nonce) {
+          throw new Error('Несовпадение параметра безопасности nonce в ответе Сбер ID');
+        }
+
+        const infoRquid = crypto.randomBytes(16).toString('hex');
+        const infoRes = await sberHttpsRequest(`${sberApiBase}/ru/prod/sberbankid/v2.1/userinfo`, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+            'x-introspect-rquid': infoRquid,
+            rquid: infoRquid,
+          },
+        });
+        const profile = Object.assign({}, idClaims, (infoRes && infoRes.data) || {});
+
+        // Шаг 4 чек-листа Сбер ID: подтверждение успешного завершения авторизации
+        const doneRquid = crypto.randomBytes(16).toString('hex');
+        sberHttpsRequest(`${sberApiBase}/api/v2/auth/completed`, {
+          method: 'GET',
+          headers: { rquid: doneRquid, Authorization: `Bearer ${accessToken}` },
+        }).catch(() => {});
+
+        const sberSub = String(profile.sub || '').trim();
+        const normPhone = S.normalizePhone(profile.phone_number || profile.mobile || '');
+        const fullName = [profile.given_name, profile.family_name].filter(Boolean).join(' ').trim()
+          || String(profile.name || '').trim()
+          || 'Пользователь Сбер ID';
+        if (!sberSub && !normPhone) {
+          throw new Error('Сбер ID не вернул идентификатор или номер телефона (проверьте scope openid name mobile)');
+        }
+
+        const d = db();
+        let u = d.users.find(x => (sberSub && x.sberSub === sberSub) || (normPhone && x.phone === normPhone));
+        if (!u) {
+          u = {
+            id: require('./db').id('u_'),
+            name: fullName,
+            phone: normPhone || ('+7000' + String(Date.now()).slice(-7)),
+            password: S.hashPassword(crypto.randomBytes(24).toString('hex')),
+            city: 'Москва',
+            about: '',
+            avatar: null,
+            ratingSum: 0,
+            ratingCount: 0,
+            createdAt: Date.now(),
+            verified: true,
+            sberVerified: true,
+            sberSub: sberSub || undefined,
+            authProvider: 'sber',
+          };
+          d.users.push(u);
+        } else {
+          if (sberSub) u.sberSub = sberSub;
+          if (normPhone && !d.users.some(x => x.phone === normPhone && x.id !== u.id)) u.phone = normPhone;
+          if (fullName && (!u.name || u.name.startsWith('Пользователь'))) u.name = fullName;
+          u.verified = true;
+          u.sberVerified = true;
+          if (!u.authProvider || u.authProvider === 'phone') u.authProvider = 'sber';
+        }
+        const sid = S.login(u);
+        save();
+        res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+        res.writeHead(302, { Location: '/?auth_ok=sber' });
+        return res.end();
+      } catch (err) {
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent(err.message || 'Ошибка входа через Сбер ID')}` });
+        return res.end();
+      }
+    }
+
+    /* 3. Старт реальной OAuth 2.0 + PKCE авторизации Яндекс ID */
+    if (a1 === 'yandex' && a2 === 'start' && method === 'GET') {
+      if (!yandexClientId || !yandexClientSecret) {
+        res.writeHead(302, { Location: '/auth?oauth_setup=yandex' });
+        return res.end();
+      }
+      const state = crypto.randomBytes(24).toString('hex');
+      const codeVerifier = crypto.randomBytes(32).toString('base64url');
+      const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+      oidcSessions.set(state, {
+        provider: 'yandex',
+        codeVerifier,
+        returnTo: query.get('return_to') || '/',
+        createdAt: Date.now(),
+      });
+      const params = new URLSearchParams({
+        response_type: 'code',
+        client_id: yandexClientId,
+        redirect_uri: yandexRedirectUri,
+        state,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+      });
+      if (query.get('login_hint')) params.set('login_hint', query.get('login_hint'));
+      res.writeHead(302, { Location: `https://oauth.yandex.ru/authorize?${params.toString()}` });
+      return res.end();
+    }
+
+    /* 4. Callback от Яндекс ID: обмен code -> access_token -> login.yandex.ru/info -> вход */
+    if (a1 === 'yandex' && a2 === 'callback' && method === 'GET') {
+      const errCode = query.get('error');
+      if (errCode) {
+        const desc = query.get('error_description') || errCode;
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent('Яндекс ID: ' + desc)}` });
+        return res.end();
+      }
+      const code = query.get('code') || '';
+      const state = query.get('state') || '';
+      const sess = oidcSessions.get(state);
+      oidcSessions.delete(state);
+      if (!code || !sess || sess.provider !== 'yandex' || Date.now() - sess.createdAt > 10 * 60 * 1000) {
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent('Сессия авторизации Яндекс ID истекла, попробуйте снова')}` });
+        return res.end();
+      }
+      try {
+        const formBody = new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          client_id: yandexClientId,
+          client_secret: yandexClientSecret,
+          code_verifier: sess.codeVerifier,
+        }).toString();
+        const tokRes = await sberHttpsRequest(
+          'https://oauth.yandex.ru/token',
+          {
+            method: 'POST',
+            headers: {
+              Accept: 'application/json',
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+          },
+          formBody
+        );
+        if (tokRes.status < 200 || tokRes.status >= 300 || !tokRes.data || !tokRes.data.access_token) {
+          throw new Error((tokRes.data && (tokRes.data.error_description || tokRes.data.error)) || 'Ошибка получения токена Яндекс ID');
+        }
+        const infoRes = await sberHttpsRequest('https://login.yandex.ru/info?format=json', {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `OAuth ${tokRes.data.access_token}`,
+          },
+        });
+        if (!infoRes.data || !infoRes.data.id) {
+          throw new Error('Не удалось получить профиль пользователя из Яндекс ID');
+        }
+        const info = infoRes.data;
+        const yandexId = String(info.id);
+        const normPhone = S.normalizePhone(info.default_phone && info.default_phone.number);
+        const fullName = [info.first_name, info.last_name].filter(Boolean).join(' ').trim()
+          || info.real_name || info.display_name || info.login || 'Пользователь Яндекс ID';
+
+        const d = db();
+        let u = d.users.find(x => x.yandexId === yandexId || (normPhone && x.phone === normPhone));
+        if (!u) {
+          u = {
+            id: require('./db').id('u_'),
+            name: fullName,
+            phone: normPhone || ('+7000' + String(Date.now()).slice(-7)),
+            password: S.hashPassword(crypto.randomBytes(24).toString('hex')),
+            city: 'Москва',
+            about: '',
+            avatar: info.default_avatar_id && !info.is_avatar_empty
+              ? `https://avatars.yandex.net/get-yapic/${info.default_avatar_id}/islands-200`
+              : null,
+            ratingSum: 0,
+            ratingCount: 0,
+            createdAt: Date.now(),
+            verified: Boolean(normPhone),
+            sberVerified: false,
+            yandexId,
+            authProvider: 'yandex',
+          };
+          d.users.push(u);
+        } else {
+          u.yandexId = yandexId;
+          if (normPhone) u.verified = true;
+          if (!u.authProvider || u.authProvider === 'phone') u.authProvider = 'yandex';
+        }
+        const sid = S.login(u);
+        save();
+        res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+        res.writeHead(302, { Location: '/?auth_ok=yandex' });
+        return res.end();
+      } catch (err) {
+        res.writeHead(302, { Location: `/auth?auth_error=${encodeURIComponent(err.message || 'Ошибка входа через Яндекс ID')}` });
+        return res.end();
+      }
+    }
+
+    /* 5. Проверка реального OAuth-токена Яндекс ID (когда токен получен через браузерный редирект) */
+    if (a1 === 'yandex' && a2 === 'token' && method === 'POST') {
+      const b = await readBody(req);
+      const accessToken = String(b.accessToken || '').trim();
+      if (!accessToken) return json(res, 400, { error: 'Не передан токен Яндекс ID' });
+      const infoRes = await sberHttpsRequest('https://login.yandex.ru/info?format=json', {
+        method: 'GET',
+        headers: { Accept: 'application/json', Authorization: `OAuth ${accessToken}` },
+      });
+      if (infoRes.status !== 200 || !infoRes.data || !infoRes.data.id) {
+        return json(res, 401, { error: 'Токен Яндекс ID недействителен или устарел' });
+      }
+      const info = infoRes.data;
+      const yandexId = String(info.id);
+      const normPhone = S.normalizePhone(info.default_phone && info.default_phone.number);
+      const fullName = [info.first_name, info.last_name].filter(Boolean).join(' ').trim()
+        || info.real_name || info.display_name || info.login || 'Пользователь Яндекс ID';
+      const d = db();
+      let u = d.users.find(x => x.yandexId === yandexId || (normPhone && x.phone === normPhone));
+      if (!u) {
+        u = {
+          id: require('./db').id('u_'),
+          name: fullName,
+          phone: normPhone || ('+7000' + String(Date.now()).slice(-7)),
+          password: S.hashPassword(crypto.randomBytes(24).toString('hex')),
+          city: 'Москва',
+          about: '',
+          avatar: info.default_avatar_id && !info.is_avatar_empty
+            ? `https://avatars.yandex.net/get-yapic/${info.default_avatar_id}/islands-200`
+            : null,
+          ratingSum: 0,
+          ratingCount: 0,
+          createdAt: Date.now(),
+          verified: Boolean(normPhone),
+          sberVerified: false,
+          yandexId,
+          authProvider: 'yandex',
+        };
+        d.users.push(u);
+      } else {
+        u.yandexId = yandexId;
+        if (normPhone) u.verified = true;
+      }
+      const sid = S.login(u);
+      save();
+      res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+      return json(res, 200, { user: S.publicUser(u) });
+    }
+
     if (a1 === 'register' && method === 'POST') {
       const b = await readBody(req);
       const name = String(b.name || '').trim();
@@ -184,111 +643,20 @@ async function api(req, res, pathname, query) {
       if (password.length < 6) return json(res, 400, { error: 'Пароль не короче 6 символов' });
       const d = db();
       if (d.users.some(u => u.phone === phone)) return json(res, 409, { error: 'Такой номер уже зарегистрирован' });
-      let sberVerified = false;
-      if (b.sberToken) {
-        const sSess = sberPhoneSessions.get(String(b.sberToken));
-        if (sSess && sSess.verified && sSess.phone === phone && Date.now() - sSess.createdAt <= 15 * 60 * 1000) {
-          sberVerified = true;
-          sberPhoneSessions.delete(String(b.sberToken));
-        }
-      }
       const u = {
         id: require('./db').id('u_'), name, phone,
         password: S.hashPassword(password),
         city: String(b.city || 'Москва'), about: '', avatar: null,
         ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-        verified: sberVerified,
-        sberVerified,
-        authProvider: sberVerified ? 'phone_sber' : 'phone',
+        verified: false,
+        sberVerified: false,
+        authProvider: 'phone',
       };
       d.users.push(u);
       const token = S.login(u);
       save();
       res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
       return json(res, 201, { user: S.publicUser(u) });
-    }
-    if (a1 === 'oauth' && method === 'POST') {
-      const b = await readBody(req);
-      const provider = ['yandex', 'sber'].includes(b.provider) ? b.provider : 'yandex';
-      const name = String(b.name || '').trim();
-      const phone = S.normalizePhone(b.phone);
-      const city = String(b.city || 'Москва').trim() || 'Москва';
-      if (name.length < 2) return json(res, 400, { error: 'Укажите имя профиля' });
-      if (!phone) return json(res, 400, { error: 'Укажите телефон в формате +7 999 000-00-00' });
-      const d = db();
-      let u = d.users.find(x => x.phone === phone);
-      if (!u) {
-        u = {
-          id: require('./db').id('u_'), name, phone,
-          password: S.hashPassword('oauth_' + provider + '_' + crypto.randomBytes(8).toString('hex')),
-          city, about: '', avatar: null,
-          ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-          verified: true,
-          sberVerified: provider === 'sber',
-          authProvider: provider,
-        };
-        d.users.push(u);
-      } else {
-        u.verified = true;
-        if (provider === 'sber') u.sberVerified = true;
-        if (!u.authProvider) u.authProvider = provider;
-      }
-      const token = S.login(u);
-      save();
-      res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
-      return json(res, 200, { user: S.publicUser(u) });
-    }
-    if (a1 === 'sber-phone-start' && method === 'POST') {
-      const b = await readBody(req);
-      const phone = S.normalizePhone(b.phone);
-      if (!phone) return json(res, 400, { error: 'Введите корректный номер телефона РФ (+7 999 000-00-00)' });
-      const token = crypto.randomBytes(12).toString('hex');
-      const code = String(crypto.randomInt(1000, 10000));
-      sberPhoneSessions.set(token, { phone, code, verified: false, createdAt: Date.now() });
-      return json(res, 200, { token, phone, demoCode: code });
-    }
-    if (a1 === 'sber-phone-verify' && method === 'POST') {
-      const b = await readBody(req);
-      const token = String(b.token || '');
-      const code = String(b.code || '').replace(/\D/g, '');
-      const sSess = sberPhoneSessions.get(token);
-      if (!sSess || Date.now() - sSess.createdAt > 10 * 60 * 1000) {
-        sberPhoneSessions.delete(token);
-        return json(res, 400, { error: 'Срок кода истёк — запросите новый код подтверждения СберБанка' });
-      }
-      if (code !== sSess.code) {
-        return json(res, 400, { error: 'Неверный код подтверждения СберБанка' });
-      }
-      sSess.verified = true;
-      if (b.mode === 'verify') {
-        return json(res, 200, { verified: true, verifyToken: token, phone: sSess.phone });
-      }
-      const d = db();
-      let u = d.users.find(x => x.phone === sSess.phone);
-      const name = String(b.name || '').trim() || 'Клиент СберБанка';
-      const city = String(b.city || 'Москва').trim() || 'Москва';
-      if (!u) {
-        u = {
-          id: require('./db').id('u_'),
-          name: name.length >= 2 ? name : 'Клиент СберБанка',
-          phone: sSess.phone,
-          password: S.hashPassword(b.password && String(b.password).length >= 6 ? String(b.password) : 'sber_' + crypto.randomBytes(8).toString('hex')),
-          city, about: '', avatar: null,
-          ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
-          verified: true,
-          sberVerified: true,
-          authProvider: 'phone_sber',
-        };
-        d.users.push(u);
-      } else {
-        u.verified = true;
-        u.sberVerified = true;
-      }
-      sberPhoneSessions.delete(token);
-      const sid = S.login(u);
-      save();
-      res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
-      return json(res, 200, { user: S.publicUser(u), verified: true });
     }
     if (a1 === 'login' && method === 'POST') {
       const b = await readBody(req);

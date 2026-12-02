@@ -35,7 +35,14 @@ check(/\.subcat-bar\{[\s\S]*?flex-wrap:nowrap;\s*overflow-x:auto/.test(css), 'П
 check(/\.rf-map-stage\{min-width:620px/.test(css), 'Карта РФ .rf-map-stage не имеет горизонтальной прокрутки на узком экране');
 check(/\.chat-wrap\.has-open-chat\s+\.chat-list/.test(css) && /\.chat-back-btn\{/.test(css), 'Чаты не адаптированы в однооконный режим с кнопкой назад на телефоне');
 check(/\.footer\{\s*padding-bottom:calc\(142px/.test(css), 'У футера недостаточный отступ снизу под таб-бар и плашку версии на телефоне');
-check(/\.auth-providers-grid\{/.test(css) && /\.sber-reg-bar\{/.test(css), 'Не найдены мобильные стили для входа через Яндекс ID и СберБанк');
+check(
+  /\.auth-shell\{/.test(css) &&
+  /\.auth-providers-stack\{/.test(css) &&
+  /\.sber-phone-box\{/.test(css) &&
+  /\.auth-mode-tabs\{/.test(css) &&
+  /\.sber-reg-bar\{/.test(css),
+  'Не найдены мобильные стили для реального входа через Сбер ID и Яндекс ID'
+);
 
 // 3. Проверка иерархии z-index (таб-бар обязан быть НИЖЕ модальных окон!)
 function lastZIndex(selectorRe) {
@@ -202,12 +209,25 @@ const renderedScreens = {
   auth: Views.auth(baseState),
 };
 
+const appCode = fs.readFileSync(path.join(ROOT, 'public', 'js', 'app.js'), 'utf8');
+const serverCode = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
+
 check(
+  renderedScreens.auth.includes('sber-phone-oidc-form') &&
   renderedScreens.auth.includes('data-oauth="yandex"') &&
   renderedScreens.auth.includes('data-oauth="sber"') &&
-  renderedScreens.auth.includes('data-sber-phone') &&
+  renderedScreens.auth.includes('data-auth-tab="login"') &&
+  renderedScreens.auth.includes('data-auth-tab="register"') &&
   renderedScreens.auth.includes('btn-reg-sber-verify'),
-  'На странице /auth отсутствуют кнопки Яндекс ID, Сбер ID или подтверждения номера через СберБанк'
+  'На странице /auth отсутствуют элементы реального входа через Сбер ID / Яндекс ID / вкладки входа'
+);
+check(
+  appCode.includes('id.sber.ru/CSAFront/oidc/authorize.do') &&
+  appCode.includes('oauth.yandex.ru/authorize') &&
+  serverCode.includes('oauth.sber.ru') &&
+  !appCode.includes('sber-otp-code') &&
+  !serverCode.includes('/api/auth/sber-phone-start'),
+  'Обнаружена имитация OTP вместо реального OIDC/OAuth 2.0 входа через id.sber.ru и oauth.yandex.ru'
 );
 
 // На экране 320px внутренний контейнер с карточкой имеет ~268px ширины:
