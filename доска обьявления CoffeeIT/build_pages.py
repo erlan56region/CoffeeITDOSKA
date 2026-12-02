@@ -543,8 +543,9 @@ const repo = {
     if (password.length < 6) { const e = new Error('Пароль не короче 6 символов'); e.status = 400; throw e; }
     if (d.users.some(u => u.phone === phone)) { const e = new Error('Такой номер уже зарегистрирован'); e.status = 409; throw e; }
     const ts = Date.now();
+    const gender = ['auto', 'female', 'male', 'other'].includes(body.gender) ? body.gender : 'auto';
     const u = { id: this.nextId('u_'), name, phone, password: hashPass(password),
-      city: String(body.city || '').trim() || 'Москва',
+      city: String(body.city || '').trim() || 'Москва', gender,
       about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
       verified: false, isSeed: false, isRealRegistration: true, authProvider: 'phone' };
     d.users.push(u);
@@ -558,6 +559,7 @@ const repo = {
     const name = String((body && body.name) || '').trim();
     const phone = normalizePhone(body && body.phone);
     const city = String((body && body.city) || '').trim() || 'Москва';
+    const gender = body && ['auto', 'female', 'male', 'other'].includes(body.gender) ? body.gender : 'auto';
     const telegramUsername = String((body && body.telegramUsername) || '').replace(/^@/, '').trim();
     if (name.length < 2) { const e = new Error('Укажите ваше имя'); e.status = 400; throw e; }
     if (!phone) { const e = new Error('Укажите номер телефона в формате +7 (999) 000-00-00'); e.status = 400; throw e; }
@@ -574,7 +576,7 @@ const repo = {
         id: this.nextId('u_'),
         name, phone,
         password: hashPass('oauth_' + phone + '_' + ts),
-        city, about: '', avatar: null,
+        city, gender, about: '', avatar: null,
         ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
         verified: true, isSeed: false, isRealRegistration: true,
         telegramUsername: provider === 'telegram' ? telegramUsername : '',
@@ -591,6 +593,7 @@ const repo = {
         if (name) u.name = name;
         if (city) u.city = city;
       }
+      if (body && body.gender && ['auto', 'female', 'male', 'other'].includes(body.gender)) u.gender = body.gender;
       if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
       u.verified = true;
       u.lastLoginAt = ts;
@@ -620,6 +623,7 @@ const repo = {
         phone: u.phone,
         city: u.city || '—',
         about: u.about || '',
+        gender: u.gender || 'auto',
         authProvider: u.authProvider || 'phone',
         telegramUsername: u.telegramUsername || '',
         verified: !!u.verified,
@@ -796,6 +800,7 @@ const repo = {
     if (body.name != null) { if (String(body.name).trim().length < 2) { const e = new Error('Слишком короткое имя'); e.status = 400; throw e; } u.name = String(body.name).trim(); }
     if (body.city != null) u.city = String(body.city).slice(0, 80);
     if (body.about != null) u.about = String(body.about).slice(0, 500);
+    if (body.gender != null && ['auto', 'female', 'male', 'other'].includes(body.gender)) u.gender = body.gender;
     if (body.sellerType != null && ['private', 'self_employed', 'company'].includes(body.sellerType)) u.sellerType = body.sellerType;
     if (body.inn != null) u.inn = String(body.inn).replace(/\D/g, '').slice(0, 12);
     if (body.innVerified != null) { u.innVerified = !!body.innVerified; if (u.innVerified) u.verified = true; }
@@ -1340,7 +1345,7 @@ function photoUrl(p) {
 
 function publicUser(u) {
   if (!u) return null;
-  return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, avatar: u.avatar,
+  return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, gender: u.gender || 'auto', avatar: u.avatar,
     createdAt: u.createdAt, verified: u.verified, isAdmin: !!u.isAdmin,
     authProvider: u.authProvider || 'phone', telegramUsername: u.telegramUsername || '',
     isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,

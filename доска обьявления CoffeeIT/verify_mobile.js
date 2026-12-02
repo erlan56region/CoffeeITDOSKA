@@ -259,10 +259,22 @@ check(
   !html.includes('splash-picker-fab') &&
   !html.includes('data-open-splashes') &&
   /height:\s*100dvh/.test(css) &&
+  /animation-duration:\s*3\.2s/.test(css) &&
+  /data-persona="female"/.test(css) &&
+  /data-persona="male"/.test(css) &&
   /@keyframes coffeeitArcBreath/.test(css) &&
   /@keyframes coffeeitProgress55/.test(css) &&
-  appCode.includes('FIRST_VISIT_SPLASH_MS = 5500') &&
+  appCode.includes('FIRST_VISIT_SPLASH_MS = 5700') &&
+  appCode.includes('getFilterSplashMinMs()') &&
   appCode.includes('playFilterSplash(nextFilters)') &&
+  sandbox.window.UI.detectGenderFromName('Алина Соколова') === 'female' &&
+  sandbox.window.UI.detectGenderFromName('Иванова Екатерина') === 'female' &&
+  sandbox.window.UI.detectGenderFromName('Дмитрий Петров') === 'male' &&
+  sandbox.window.UI.detectGenderFromName('Илья Смирнов') === 'male' &&
+  sandbox.window.UI.detectGenderFromName('Ерлан') === 'male' &&
+  sandbox.window.UI.detectGenderFromName('Магазин ТехноМир') === 'other' &&
+  renderedScreens.auth.includes('class="gender-pills"') &&
+  renderedScreens.settings_profile.includes('class="gender-pills"') &&
   renderedScreens.home_loading_filtered.includes('filter-c-loader') &&
   renderedScreens.home_loading_filtered.includes('sp-v2-svg') &&
   renderedScreens.home_map_and_subcats.includes('id="save-search-btn"') &&

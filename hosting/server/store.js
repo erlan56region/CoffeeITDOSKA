@@ -359,6 +359,7 @@ function publicUser(u) {
   if (!u) return null;
   return {
     id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about,
+    gender: u.gender || 'auto',
     avatar: u.avatar, createdAt: u.createdAt, verified: u.verified,
     isAdmin: !!u.isAdmin,
     authProvider: u.authProvider || 'phone',

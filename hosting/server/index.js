@@ -476,6 +476,7 @@ async function api(req, res, pathname, query) {
           phone: u.phone,
           city: u.city || '—',
           about: u.about || '',
+          gender: u.gender || 'auto',
           authProvider: u.authProvider || 'phone',
           telegramUsername: u.telegramUsername || '',
           verified: !!u.verified,
@@ -639,6 +640,7 @@ async function api(req, res, pathname, query) {
       const name = String(b.name || '').trim();
       const phone = S.normalizePhone(b.phone);
       const city = String(b.city || '').trim() || 'Москва';
+      const gender = ['auto', 'female', 'male', 'other'].includes(b.gender) ? b.gender : 'auto';
       const telegramUsername = String(b.telegramUsername || '').replace(/^@/, '').trim();
       if (name.length < 2) return json(res, 400, { error: 'Укажите ваше имя' });
       if (!phone) return json(res, 400, { error: 'Укажите номер телефона в формате +7 (999) 000-00-00' });
@@ -656,6 +658,7 @@ async function api(req, res, pathname, query) {
           phone,
           password: S.hashPassword(crypto.randomBytes(20).toString('hex')),
           city,
+          gender,
           about: '',
           avatar: null,
           ratingSum: 0,
@@ -680,6 +683,7 @@ async function api(req, res, pathname, query) {
           if (name) u.name = name;
           if (city) u.city = city;
         }
+        if (b.gender && ['auto', 'female', 'male', 'other'].includes(b.gender)) u.gender = b.gender;
         if (provider === 'telegram' && telegramUsername) u.telegramUsername = telegramUsername;
         u.verified = true;
         u.lastLoginAt = Date.now();
@@ -948,10 +952,11 @@ async function api(req, res, pathname, query) {
       const d = db();
       if (d.users.some(u => u.phone === phone)) return json(res, 409, { error: 'Такой номер уже зарегистрирован' });
       const ts = Date.now();
+      const gender = ['auto', 'female', 'male', 'other'].includes(b.gender) ? b.gender : 'auto';
       const u = {
         id: require('./db').id('u_'), name, phone,
         password: S.hashPassword(password),
-        city: String(b.city || '').trim() || 'Москва', about: '', avatar: null,
+        city: String(b.city || '').trim() || 'Москва', gender, about: '', avatar: null,
         ratingSum: 0, ratingCount: 0, createdAt: ts, updatedAt: ts, lastLoginAt: ts,
         verified: false,
         isSeed: false,
@@ -1243,6 +1248,9 @@ async function api(req, res, pathname, query) {
       }
       if (b.city != null) user.city = String(b.city).slice(0, 80);
       if (b.about != null) user.about = String(b.about).slice(0, 500);
+      if (b.gender != null && ['auto', 'female', 'male', 'other'].includes(b.gender)) {
+        user.gender = b.gender;
+      }
       if (b.sellerType != null && ['private', 'self_employed', 'company'].includes(b.sellerType)) {
         user.sellerType = b.sellerType;
       }
