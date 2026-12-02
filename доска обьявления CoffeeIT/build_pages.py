@@ -204,6 +204,8 @@ function normalizePhone(raw) {
   return null;
 }
 
+const localSberSessions = new Map();
+
 /* ---------- формат ответов: 1:1 с сервером ---------- */
 const repo = {
   nextId(prefix) { return prefix + Math.random().toString(36).slice(2, 10); },
@@ -239,11 +241,95 @@ const repo = {
     if (!phone) { const e = new Error('Телефон в формате +7 999 000-00-00'); e.status = 400; throw e; }
     if (password.length < 6) { const e = new Error('Пароль не короче 6 символов'); e.status = 400; throw e; }
     if (d.users.some(u => u.phone === phone)) { const e = new Error('Такой номер уже зарегистрирован'); e.status = 409; throw e; }
+    let sberVerified = false;
+    if (body.sberToken) {
+      const sSess = localSberSessions.get(String(body.sberToken));
+      if (sSess && sSess.verified && sSess.phone === phone && Date.now() - sSess.createdAt <= 15 * 60 * 1000) {
+        sberVerified = true;
+        localSberSessions.delete(String(body.sberToken));
+      }
+    }
     const u = { id: this.nextId('u_'), name, phone, password: hashPass(password), city: String(body.city || 'Москва'),
-      about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(), verified: false };
+      about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+      verified: sberVerified, sberVerified, authProvider: sberVerified ? 'phone_sber' : 'phone' };
     d.users.push(u);
+    writeData(d);
     setSession(u.id);
     return { user: publicUser(u) };
+  },
+
+  oauth(d, body) {
+    const provider = ['yandex', 'sber'].includes(body.provider) ? body.provider : 'yandex';
+    const name = String(body.name || '').trim();
+    const phone = normalizePhone(body.phone);
+    const city = String(body.city || 'Москва').trim() || 'Москва';
+    if (name.length < 2) { const e = new Error('Укажите имя профиля'); e.status = 400; throw e; }
+    if (!phone) { const e = new Error('Телефон в формате +7 999 000-00-00'); e.status = 400; throw e; }
+    let u = d.users.find(x => x.phone === phone);
+    if (!u) {
+      u = { id: this.nextId('u_'), name, phone, password: hashPass('oauth_' + provider + '_2026'), city,
+        about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        verified: true, sberVerified: provider === 'sber', authProvider: provider };
+      d.users.push(u);
+    } else {
+      u.verified = true;
+      if (provider === 'sber') u.sberVerified = true;
+      if (!u.authProvider) u.authProvider = provider;
+    }
+    writeData(d);
+    setSession(u.id);
+    return { user: publicUser(u) };
+  },
+
+  sberPhoneStart(body) {
+    const phone = normalizePhone(body.phone);
+    if (!phone) { const e = new Error('Введите корректный номер телефона РФ (+7 999 000-00-00)'); e.status = 400; throw e; }
+    const token = 'sb_' + Math.random().toString(36).slice(2, 12);
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    localSberSessions.set(token, { phone, code, verified: false, createdAt: Date.now() });
+    return { token, phone, demoCode: code };
+  },
+
+  sberPhoneVerify(d, body) {
+    const token = String(body.token || '');
+    const code = String(body.code || '').replace(/\D/g, '');
+    const sSess = localSberSessions.get(token);
+    if (!sSess || Date.now() - sSess.createdAt > 10 * 60 * 1000) {
+      localSberSessions.delete(token);
+      const e = new Error('Срок кода истёк — запросите новый код подтверждения СберБанка');
+      e.status = 400;
+      throw e;
+    }
+    if (code !== sSess.code) {
+      const e = new Error('Неверный код подтверждения СберБанка');
+      e.status = 400;
+      throw e;
+    }
+    sSess.verified = true;
+    if (body.mode === 'verify') {
+      return { verified: true, verifyToken: token, phone: sSess.phone };
+    }
+    let u = d.users.find(x => x.phone === sSess.phone);
+    const name = String(body.name || '').trim() || 'Клиент СберБанка';
+    const city = String(body.city || 'Москва').trim() || 'Москва';
+    if (!u) {
+      u = {
+        id: this.nextId('u_'),
+        name: name.length >= 2 ? name : 'Клиент СберБанка',
+        phone: sSess.phone,
+        password: hashPass(body.password && String(body.password).length >= 6 ? String(body.password) : 'sber_phone_2026'),
+        city, about: '', avatar: null, ratingSum: 0, ratingCount: 0, createdAt: Date.now(),
+        verified: true, sberVerified: true, authProvider: 'phone_sber',
+      };
+      d.users.push(u);
+    } else {
+      u.verified = true;
+      u.sberVerified = true;
+    }
+    localSberSessions.delete(token);
+    writeData(d);
+    setSession(u.id);
+    return { user: publicUser(u), verified: true };
   },
 
   logout() { setSession(''); return { ok: true }; },
@@ -547,6 +633,7 @@ function publicUser(u) {
   if (!u) return null;
   return { id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about, avatar: u.avatar,
     createdAt: u.createdAt, verified: u.verified,
+    sberVerified: !!u.sberVerified, authProvider: u.authProvider || 'phone',
     isPro: !!u.isPro, sellerType: u.sellerType || 'private', inn: u.inn || '', innVerified: !!u.innVerified,
     shopName: u.shopName || '', shopHours: u.shopHours || '',
     rating: u.ratingCount ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : null, reviews: u.ratingCount };
@@ -678,6 +765,9 @@ window.API = {
       // отвечаем сразу, иначе на переполненном хранилище нельзя было бы даже войти.
       if (path === '/api/auth/login') return Promise.resolve(repo.login(readData(), b));
       if (path === '/api/auth/register') return Promise.resolve(repo.register(readData(), b));
+      if (path === '/api/auth/oauth') return Promise.resolve(repo.oauth(readData(), b));
+      if (path === '/api/auth/sber-phone-start') return Promise.resolve(repo.sberPhoneStart(b));
+      if (path === '/api/auth/sber-phone-verify') return Promise.resolve(repo.sberPhoneVerify(readData(), b));
       if (path === '/api/auth/logout') return Promise.resolve(repo.logout());
       if (path === '/api/ads') return Promise.resolve(respond(d => repo.createAd(d, b)));
       const fav = /^\/api\/ads\/([^/]+)\/favorite$/.exec(path);

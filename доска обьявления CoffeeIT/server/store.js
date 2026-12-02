@@ -253,6 +253,8 @@ function publicUser(u) {
   return {
     id: u.id, name: u.name, phone: u.phone, city: u.city, about: u.about,
     avatar: u.avatar, createdAt: u.createdAt, verified: u.verified,
+    sberVerified: !!u.sberVerified,
+    authProvider: u.authProvider || 'phone',
     isPro: !!u.isPro,
     sellerType: u.sellerType || 'private',
     inn: u.inn || '',

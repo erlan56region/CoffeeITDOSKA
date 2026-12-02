@@ -79,6 +79,9 @@
   function sellerStatusBadge(owner) {
     if (!owner) return '';
     const parts = [];
+    if (owner.sberVerified) {
+      parts.push('<span class="pill green" style="font-size:11px">СберБанк ✓</span>');
+    }
     if (owner.sellerType === 'self_employed') {
       parts.push(`<span class="pill green" style="font-size:11px">Самозанятый${owner.innVerified ? ' · ИНН ✓' : ''}</span>`);
     } else if (owner.sellerType === 'company') {
@@ -1095,40 +1098,52 @@
     <div class="container" style="max-width:940px">
       <div class="page-head"><div>
         <div class="page-title">Вход и регистрация в CoffeeIT</div>
-        <div class="muted small">Быстрый вход через Яндекс ID / VK ID или регистрация по телефону с соблюдением 152-ФЗ.</div>
+        <div class="muted small">Быстрая регистрация через Яндекс ID, СберБанк (Сбер ID) или по номеру телефона с подтверждением через СберБанк (152-ФЗ).</div>
       </div></div>
 
       <div class="card card-pad" style="margin-bottom:18px">
         <div class="card-title" style="margin-bottom:6px">Быстрая регистрация и вход</div>
-        <p class="small muted" style="margin-bottom:14px">Запрашиваем только минимальные данные: имя, контакт и аватар. Перед созданием аккаунта вы подтверждаете согласие на обработку ПДн (ст. 9 152-ФЗ).</p>
-        <div style="display:flex;gap:12px;flex-wrap:wrap">
-          <button type="button" class="btn" data-oauth="yandex" style="background:#000;color:#fff;border-color:#000;flex:1;min-width:220px;justify-content:center;gap:10px;padding:12px 16px">
-            <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#fc3f1d;color:#fff;font-weight:800;font-size:13px">Я</span>
+        <p class="small muted" style="margin-bottom:14px">Выберите удобный способ входа. Передаются только имя и подтверждённый контакт с соблюдением ст. 9 152-ФЗ.</p>
+        <div class="auth-providers-grid">
+          <button type="button" class="btn btn-auth-provider btn-auth-yandex" data-oauth="yandex">
+            <span class="auth-provider-ico yandex">Я</span>
             <span>Войти с Яндекс ID</span>
           </button>
-          <button type="button" class="btn" data-oauth="vk" style="background:#0077ff;color:#fff;border-color:#0077ff;flex:1;min-width:220px;justify-content:center;gap:10px;padding:12px 16px">
-            <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#fff;color:#0077ff;font-weight:800;font-size:11px">VK</span>
-            <span>Войти с VK ID</span>
+          <button type="button" class="btn btn-auth-provider btn-auth-sber" data-oauth="sber">
+            <span class="auth-provider-ico sber">✓</span>
+            <span>Войти по Сбер ID (СберБанк)</span>
           </button>
-          <button type="button" class="btn" data-tg-auth style="background:#229ED9;color:#fff;border-color:#229ED9;flex:1;min-width:220px;justify-content:center;gap:10px;padding:12px 16px">
-            <span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#fff;color:#229ED9;font-weight:800;font-size:12px">✈</span>
-            <span>Подтвердить номер через Telegram</span>
+          <button type="button" class="btn btn-auth-provider btn-auth-sber-phone" data-sber-phone>
+            <span class="auth-provider-ico sber-outline">📱</span>
+            <span>По номеру через СберБанк</span>
           </button>
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px" class="auth-grid">
+      <div class="auth-grid">
         <form class="card card-pad" id="login-form" style="display:flex;flex-direction:column;gap:14px">
           <div class="card-title">У меня уже есть аккаунт</div>
           <div class="field">${label('Телефон', 'login-phone')}<input class="input" name="phone" id="login-phone" value="${esc(demo.phone)}" autocomplete="tel"/></div>
           <div class="field">${label('Пароль', 'login-password')}<input class="input" name="password" id="login-password" type="password" value="${esc(demo.password)}" autocomplete="current-password"/></div>
-          <button class="btn btn-primary" type="submit">Войти</button>
-          <p class="small muted">Демо-аккаунт уже подставлен — просто нажмите «Войти».</p>
+          <button class="btn btn-primary" type="submit">Войти по паролю</button>
+          <button type="button" class="btn btn-sm" data-sber-phone>Войти по номеру через СберБанк</button>
+          <p class="small muted">Демо-аккаунт уже подставлен — можно сразу нажать «Войти по паролю».</p>
         </form>
         <form class="card card-pad" id="register-form" style="display:flex;flex-direction:column;gap:14px">
-          <div class="card-title">Я новый пользователь</div>
+          <div class="card-title">Регистрация по номеру телефона</div>
           <div class="field">${label('Имя', 'reg-name')}<input class="input" name="name" id="reg-name" placeholder="Как к вам обращаться" autocomplete="name" required/></div>
-          <div class="field">${label('Телефон', 'reg-phone')}<input class="input" name="phone" id="reg-phone" placeholder="+7 999 000-00-00" autocomplete="tel" required/></div>
+          <div class="field">
+            ${label('Номер телефона (подтверждается через СберБанк)', 'reg-phone')}
+            <input class="input" name="phone" id="reg-phone" placeholder="+7 999 000-00-00" inputmode="tel" autocomplete="tel" required/>
+            <input type="hidden" name="sberToken" id="reg-sber-token" value=""/>
+            <div class="sber-reg-bar" id="reg-sber-bar">
+              <div class="sber-reg-status" id="reg-sber-status">
+                <span class="sber-mini-dot"></span>
+                <span>Подтверждение номера через СберБанк Онлайн (Push / 900)</span>
+              </div>
+              <button type="button" class="btn btn-sm btn-sber-inline" id="btn-reg-sber-verify">Подтвердить в СберБанке</button>
+            </div>
+          </div>
           <div class="row">
             <div class="field">${label('Пароль', 'reg-password')}<input class="input" name="password" id="reg-password" type="password" placeholder="минимум 6 символов" autocomplete="new-password" required/></div>
             <div class="field">${label('Город или посёлок', 'reg-city')}<input class="input" name="city" id="reg-city" list="ru-places-reg" placeholder="Город, посёлок или село" value="Москва"/>${ruPlacesDatalist(meta, 'ru-places-reg')}</div>
@@ -1145,10 +1160,9 @@
             <input type="checkbox" name="consent" id="reg-consent" style="margin-top:3px;flex-shrink:0" required/>
             <span>Я даю согласие на обработку моих персональных данных в соответствии с <a href="#" data-open-privacy style="color:var(--primary);text-decoration:underline">Политикой конфиденциальности CoffeeIT</a> (152-ФЗ).</span>
           </label>
-          <button class="btn btn-primary" type="submit">Создать аккаунт</button>
+          <button class="btn btn-primary" id="reg-submit-btn" type="submit">Подтвердить в СберБанке и создать аккаунт</button>
         </form>
       </div>
-      <style>@media(max-width:780px){.auth-grid{grid-template-columns:1fr !important}}</style>
     </div>`;
   }
 

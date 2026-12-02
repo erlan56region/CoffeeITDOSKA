@@ -1698,6 +1698,159 @@ html[data-design="neon"] .tab-post .tab-plus{
   .header .btn-ai-head{display:none}
 }
 
+/* ---------------- Регистрация: Яндекс ID, Сбер ID и подтверждение номера через СберБанк ---------------- */
+.auth-providers-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+}
+.auth-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:18px;
+}
+.btn-auth-provider{
+  height:auto;
+  min-height:46px;
+  padding:10px 14px;
+  gap:10px;
+  justify-content:center;
+  white-space:normal;
+  line-height:1.25;
+  text-align:left;
+}
+.btn-auth-yandex{
+  background:#141416;
+  border-color:#2a2a30;
+  color:#ffffff;
+}
+.btn-auth-yandex:hover{
+  background:#222226;
+  border-color:#fc3f1d;
+  color:#ffffff;
+}
+.btn-auth-sber{
+  background:linear-gradient(135deg,#21a038 0%,#168a2c 100%);
+  border-color:#21a038;
+  color:#ffffff;
+  font-weight:700;
+}
+.btn-auth-sber:hover{
+  background:linear-gradient(135deg,#1d9032 0%,#127524 100%);
+  border-color:#1d9032;
+  color:#ffffff;
+}
+.btn-auth-sber-phone{
+  background:color-mix(in srgb,#21a038 10%,var(--card));
+  border-color:color-mix(in srgb,#21a038 38%,var(--border));
+  color:var(--text);
+  font-weight:700;
+}
+.btn-auth-sber-phone:hover{
+  border-color:#21a038;
+  color:#21a038;
+}
+html[data-theme="dark"] .btn-auth-sber-phone:hover{
+  color:#4ade80;
+}
+.auth-provider-ico{
+  width:24px;height:24px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:13px;flex-shrink:0;
+}
+.auth-provider-ico.yandex{background:#fc3f1d;color:#fff}
+.auth-provider-ico.sber{background:#ffffff;color:#21a038;font-size:14px}
+.auth-provider-ico.sber-outline{background:rgba(33,160,56,.15);color:#21a038;font-size:13px}
+
+.sber-reg-bar{
+  margin-top:6px;
+  padding:9px 12px;
+  border-radius:12px;
+  background:color-mix(in srgb,#21a038 8%,var(--bg2));
+  border:1px solid color-mix(in srgb,#21a038 28%,var(--border));
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.sber-reg-bar.is-verified{
+  background:color-mix(in srgb,#21a038 14%,var(--card));
+  border-color:#21a038;
+}
+.sber-reg-status{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:12.5px;
+  line-height:1.35;
+  flex:1;
+  min-width:160px;
+}
+.sber-mini-dot{
+  width:8px;height:8px;border-radius:50%;
+  background:#f59e0b;flex-shrink:0;
+}
+.sber-mini-dot.ok{background:#21a038}
+.btn-sber-inline{
+  border-color:color-mix(in srgb,#21a038 42%,var(--border));
+  color:#168a2c;
+  background:var(--card);
+  font-weight:700;
+  flex-shrink:0;
+}
+html[data-theme="dark"] .btn-sber-inline{
+  color:#4ade80;
+}
+.sber-modal-banner{
+  display:flex;align-items:center;gap:12px;
+  padding:12px 14px;border-radius:14px;
+  background:color-mix(in srgb,#21a038 11%,var(--bg2));
+  border:1px solid color-mix(in srgb,#21a038 34%,var(--border));
+}
+.sber-modal-banner .auth-provider-ico.sber{
+  background:#21a038;color:#fff;width:32px;height:32px;font-size:16px;
+}
+.sber-push-card{
+  padding:11px 13px;border-radius:12px;
+  background:var(--bg2);
+  border:1px dashed color-mix(in srgb,#21a038 45%,var(--border));
+}
+.sber-otp-input{
+  text-align:center;
+  font-size:22px !important;
+  font-weight:800;
+  letter-spacing:.35em;
+}
+
+/* Поддержка строгого монохромного режима для кнопок входа */
+html[data-design="mono"] .btn-auth-sber,
+html[data-design="mono"] .btn-auth-yandex{
+  background:var(--primary) !important;
+  border-color:var(--primary) !important;
+  color:var(--bg) !important;
+}
+html[data-design="mono"] .auth-provider-ico.yandex,
+html[data-design="mono"] .auth-provider-ico.sber{
+  background:var(--bg) !important;
+  color:var(--text) !important;
+}
+
+@media (max-width:860px){
+  .auth-providers-grid{grid-template-columns:1fr}
+  .auth-grid{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .btn-auth-provider{width:100%;justify-content:flex-start}
+  .sber-reg-bar{flex-direction:column;align-items:stretch}
+  .sber-reg-bar .btn-sber-inline{width:100%}
+  #login-form .btn,
+  #register-form .btn{
+    white-space:normal;height:auto;min-height:44px;
+    padding-top:9px;padding-bottom:9px;line-height:1.25;text-align:center;
+  }
+}
+
 
 
 
